@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 from typing import Protocol
 
@@ -83,17 +84,46 @@ class LlamaCppProvider:
         self.gpu_layers = selected_gpu_layers
         self.temperature = 0.7
         self.max_tokens = 1024
+        self.last_generation_stats: dict[str, int | float] = {}
 
     def generate(self, message: str) -> str:
         return self.generate_chat([{"role": "user", "content": message}])
 
     def generate_chat(self, messages: list[dict[str, str]]) -> str:
         """Generate from a bounded conversation history using only the local model."""
+        started = time.perf_counter()
+        self.last_generation_stats = {}
         result = self._model.create_chat_completion(
             messages=messages,
             max_tokens=self.max_tokens,
             temperature=self.temperature,
         )
+        elapsed = max(0.0, time.perf_counter() - started)
+        usage = result.get("usage") if isinstance(result, dict) else None
+        timings = result.get("timings") if isinstance(result, dict) else None
+        usage = usage if isinstance(usage, dict) else {}
+        timings = timings if isinstance(timings, dict) else {}
+
+        def positive_count(*values: object) -> int | None:
+            for value in values:
+                if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
+                    return int(value)
+            return None
+
+        prompt_tokens = positive_count(usage.get("prompt_tokens"), timings.get("prompt_n"))
+        completion_tokens = positive_count(usage.get("completion_tokens"), timings.get("predicted_n"))
+        predicted_ms = timings.get("predicted_ms")
+        tokens_per_second = None
+        if isinstance(predicted_ms, (int, float)) and predicted_ms > 0 and completion_tokens is not None:
+            tokens_per_second = completion_tokens * 1000.0 / predicted_ms
+        elif completion_tokens is not None and elapsed > 0:
+            tokens_per_second = completion_tokens / elapsed
+        self.last_generation_stats = {
+            "elapsed_seconds": round(elapsed, 3),
+            **({"prompt_tokens": prompt_tokens} if prompt_tokens is not None else {}),
+            **({"completion_tokens": completion_tokens} if completion_tokens is not None else {}),
+            **({"tokens_per_second": round(tokens_per_second, 2)} if tokens_per_second is not None else {}),
+        }
         choices = result.get("choices", [])
         if not choices:
             raise RuntimeError("The local model returned no completion.")
