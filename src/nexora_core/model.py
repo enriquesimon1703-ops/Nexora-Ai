@@ -1,0 +1,51 @@
+"""Optional local GGUF model adapter; no cloud calls or fallback."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Protocol
+
+
+class ModelProvider(Protocol):
+    def generate(self, message: str) -> str: ...
+
+
+class LlamaCppProvider:
+    def __init__(self, model_path: str, context_size: int = 4096) -> None:
+        try:
+            from llama_cpp import Llama
+        except ImportError as exc:
+            raise RuntimeError(
+                "llama-cpp-python is missing. Install NEXORA with the 'local-model' extra."
+            ) from exc
+        path = Path(model_path).expanduser()
+        if not path.is_file():
+            raise RuntimeError(f"Model file does not exist: {path}")
+        self._model = Llama(model_path=str(path), n_ctx=context_size, verbose=False)
+
+    def generate(self, message: str) -> str:
+        result = self._model.create_chat_completion(
+            messages=[{"role": "user", "content": message}],
+            max_tokens=1024,
+            temperature=0.7,
+        )
+        choices = result.get("choices", [])
+        if not choices:
+            raise RuntimeError("The local model returned no completion.")
+        content = choices[0].get("message", {}).get("content")
+        if not isinstance(content, str) or not content.strip():
+            raise RuntimeError("The local model returned an empty response.")
+        return content.strip()
+
+
+def load_model_from_env() -> tuple[ModelProvider | None, str | None]:
+    model_path = os.environ.get("NEXORA_MODEL_PATH", "").strip()
+    if not model_path:
+        return None, None
+    try:
+        context_size = int(os.environ.get("NEXORA_MODEL_N_CTX", "4096"))
+        if not 512 <= context_size <= 131072:
+            raise ValueError("NEXORA_MODEL_N_CTX must be between 512 and 131072.")
+        return LlamaCppProvider(model_path, context_size), None
+    except Exception as exc:
+        return None, str(exc)
