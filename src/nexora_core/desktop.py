@@ -10,7 +10,9 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from .model import LlamaCppProvider
 from .server import build_server
+from .storage import default_data_dir
 
 
 class QuietStaticHandler(SimpleHTTPRequestHandler):
@@ -18,8 +20,59 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
         pass
 
 
+class DesktopBridge:
+    """Native file picker; the browser never supplies an arbitrary model path."""
+
+    def __init__(self, core) -> None:
+        self.core = core
+        self._lock = threading.Lock()
+        self.config_path = default_data_dir() / "settings.json"
+
+    def select_model(self) -> dict:
+        import webview
+
+        selection = webview.windows[0].create_file_dialog(
+            webview.OPEN_DIALOG,
+            allow_multiple=False,
+            file_types=("GGUF model (*.gguf)",),
+        )
+        if not selection:
+            return {"ok": False, "cancelled": True}
+        model_path = Path(selection[0]).expanduser().resolve()
+        if model_path.suffix.lower() != ".gguf" or not model_path.is_file():
+            return {"ok": False, "error": "Selecciona un archivo GGUF válido."}
+        try:
+            with self._lock:
+                provider = LlamaCppProvider(str(model_path), 4096)
+                self.core.model_provider = provider
+                self.core.model_error = None
+                self.config_path.parent.mkdir(parents=True, exist_ok=True)
+                temporary = self.config_path.with_suffix(".tmp")
+                temporary.write_text(json.dumps({"model_path": str(model_path)}), encoding="utf-8")
+                temporary.replace(self.config_path)
+            return {"ok": True, "name": model_path.name}
+        except Exception as exc:
+            self.core.model_provider = None
+            self.core.model_error = str(exc)
+            return {"ok": False, "error": str(exc)}
+
+
+def _load_saved_model(core) -> None:
+    config_path = default_data_dir() / "settings.json"
+    if not config_path.is_file():
+        return
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        model_path = config.get("model_path")
+        if isinstance(model_path, str) and model_path:
+            core.model_provider = LlamaCppProvider(model_path, 4096)
+            core.model_error = None
+    except Exception as exc:
+        core.model_provider = None
+        core.model_error = str(exc)
+
+
 def _web_directory() -> Path:
-    # PyInstaller places --add-data files under sys._MEIPASS.
     bundle_root = getattr(sys, "_MEIPASS", None)
     if bundle_root:
         return Path(bundle_root) / "web"
@@ -36,6 +89,7 @@ def main() -> None:
     os.environ["NEXORA_LOCAL_TOKEN"] = token
     os.environ["NEXORA_ALLOWED_ORIGIN"] = "http://127.0.0.1:5173"
     core = build_server()
+    _load_saved_model(core)
     core_thread = threading.Thread(target=core.serve_forever, daemon=True)
     core_thread.start()
 
@@ -49,8 +103,11 @@ def main() -> None:
     web_thread = threading.Thread(target=web_server.serve_forever, daemon=True)
     web_thread.start()
 
-    window = webview.create_window("NEXORA AI", "http://127.0.0.1:5173",
-                                   width=1280, height=820, min_size=(900, 620))
+    bridge = DesktopBridge(core)
+    window = webview.create_window(
+        "NEXORA AI", "http://127.0.0.1:5173",
+        width=1280, height=820, min_size=(900, 620), js_api=bridge,
+    )
 
     def provide_token() -> None:
         window.evaluate_js("window.nexoraSetDesktopToken(" + json.dumps(token) + ")")
