@@ -145,6 +145,8 @@ class DesktopBridgeTests(unittest.TestCase):
             "context_size": 4096,
             "gpu_layers": 0,
             "gpu_offload_supported": False,
+            "backend_status": "cpu_only",
+            "acceleration_status": "cpu_only",
         })
         self.assertNotIn(str(self.temp_dir.name), json.dumps(result))
 
