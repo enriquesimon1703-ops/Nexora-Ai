@@ -119,7 +119,7 @@ def _parse_gpu_memory_samples(payload: str) -> dict | None:
     for sample in samples:
         if not isinstance(sample, dict):
             continue
-        match = re.search(r"(luid_[^_]+_phys_\d+)", str(sample.get("InstanceName", "")), re.IGNORECASE)
+        match = re.search(r"(luid_.+?_phys_\d+)", str(sample.get("InstanceName", "")), re.IGNORECASE)
         if not match:
             continue
         try:
