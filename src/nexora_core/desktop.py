@@ -115,7 +115,10 @@ class DesktopBridge:
             self._load_status = {"state": "loading", "name": name, "error": None}
 
         def worker() -> None:
-            result = self.load_library_model(name)
+            try:
+                result = self.load_library_model(name)
+            except Exception as exc:
+                result = {"ok": False, "error": str(exc)}
             with self._load_lock:
                 self._load_status = {
                     "state": "ready" if result.get("ok") else "error",
