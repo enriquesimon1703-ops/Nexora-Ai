@@ -10,8 +10,20 @@ class ModelProvider(Protocol):
     def generate(self, message: str) -> str: ...
 
 
+def _gpu_layers_from_env() -> int:
+    """Read a safe llama.cpp GPU offload setting; zero keeps CPU-only behavior."""
+    raw = os.environ.get("NEXORA_GPU_LAYERS", "0").strip()
+    try:
+        layers = int(raw)
+    except ValueError as exc:
+        raise ValueError("NEXORA_GPU_LAYERS must be an integer from -1 to 200.") from exc
+    if not -1 <= layers <= 200:
+        raise ValueError("NEXORA_GPU_LAYERS must be between -1 and 200.")
+    return layers
+
+
 class LlamaCppProvider:
-    def __init__(self, model_path: str, context_size: int = 4096) -> None:
+    def __init__(self, model_path: str, context_size: int = 4096, gpu_layers: int | None = None) -> None:
         try:
             from llama_cpp import Llama
         except ImportError as exc:
@@ -21,7 +33,16 @@ class LlamaCppProvider:
         path = Path(model_path).expanduser()
         if not path.is_file():
             raise RuntimeError(f"Model file does not exist: {path}")
-        self._model = Llama(model_path=str(path), n_ctx=context_size, verbose=False)
+        selected_gpu_layers = _gpu_layers_from_env() if gpu_layers is None else gpu_layers
+        if isinstance(selected_gpu_layers, bool) or not isinstance(selected_gpu_layers, int) or not -1 <= selected_gpu_layers <= 200:
+            raise ValueError("gpu_layers must be an integer from -1 to 200.")
+        self._model = Llama(
+            model_path=str(path),
+            n_ctx=context_size,
+            n_gpu_layers=selected_gpu_layers,
+            verbose=False,
+        )
+        self.gpu_layers = selected_gpu_layers
         self.temperature = 0.7
         self.max_tokens = 1024
 
