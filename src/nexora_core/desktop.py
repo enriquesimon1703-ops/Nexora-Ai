@@ -31,6 +31,14 @@ class DesktopBridge:
         self._load_lock = threading.Lock()
         self._load_status = {"state": "idle", "name": None, "error": None}
 
+    def _create_provider(self, model_path: Path):
+        settings = self.core.store.get_settings()
+        context_size = int(settings.get("context_size", 4096))
+        gpu_layers = int(settings.get("gpu_layers", 0))
+        provider = LlamaCppProvider(str(model_path), context_size, gpu_layers=gpu_layers)
+        configure_provider(provider, settings)
+        return provider
+
     def select_model(self) -> dict:
         import webview
 
@@ -46,8 +54,7 @@ class DesktopBridge:
             return {"ok": False, "error": "Selecciona un archivo GGUF válido."}
         try:
             with self._lock:
-                provider = LlamaCppProvider(str(model_path), 4096)
-                configure_provider(provider, self.core.store.get_settings())
+                provider = self._create_provider(model_path)
                 self.config_path.parent.mkdir(parents=True, exist_ok=True)
                 temporary = self.config_path.with_suffix(".tmp")
                 temporary.write_text(json.dumps({"model_path": str(model_path)}), encoding="utf-8")
@@ -137,8 +144,7 @@ class DesktopBridge:
             return {"ok": False, "error": "Ese modelo ya no está en la biblioteca."}
         try:
             with self._lock:
-                provider = LlamaCppProvider(str(candidate), 4096)
-                configure_provider(provider, self.core.store.get_settings())
+                provider = self._create_provider(candidate)
                 self.config_path.parent.mkdir(parents=True, exist_ok=True)
                 temporary = self.config_path.with_suffix(".tmp")
                 temporary.write_text(json.dumps({"model_path": str(candidate)}), encoding="utf-8")
@@ -202,7 +208,13 @@ class DesktopBridge:
             name = Path(config.get("model_path", "")).name or "Modelo local"
         except (OSError, json.JSONDecodeError, TypeError):
             name = "Modelo local"
-        return {"ready": True, "name": name}
+        return {
+            "ready": True,
+            "name": name,
+            "context_size": getattr(provider, "context_size", 4096),
+            "gpu_layers": getattr(provider, "gpu_layers", 0),
+            "gpu_offload_supported": getattr(provider, "gpu_offload_supported", False),
+        }
 
     def unload_model(self) -> dict:
         with self._lock:
@@ -223,8 +235,13 @@ def _load_saved_model(core) -> None:
         config = json.loads(config_path.read_text(encoding="utf-8"))
         model_path = config.get("model_path")
         if isinstance(model_path, str) and model_path:
-            provider = LlamaCppProvider(model_path, 4096)
-            configure_provider(provider, core.store.get_settings())
+            settings = core.store.get_settings()
+            provider = LlamaCppProvider(
+                model_path,
+                int(settings.get("context_size", 4096)),
+                gpu_layers=int(settings.get("gpu_layers", 0)),
+            )
+            configure_provider(provider, settings)
             core.model_provider = provider
             core.model_error = None
     except Exception as exc:
