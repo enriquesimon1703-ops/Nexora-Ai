@@ -122,6 +122,20 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual([item["content"] for item in messages], ["Hola", "Respuesta local"])
         self.assertEqual(self.server.store.list()[0]["title"], "Proyecto")
 
+    def test_explicit_memories_persist_and_can_be_deleted(self):
+        saved = self.server.store.add_memory("Prefiero respuestas en español.")
+        self.assertEqual(self.server.store.list_memories()[0]["id"], saved["id"])
+        reopened = ConversationStore(self.server.store.db_path)
+        self.assertEqual(reopened.list_memories()[0]["content"], "Prefiero respuestas en español.")
+        self.assertTrue(reopened.delete_memory(saved["id"]))
+        self.assertEqual(reopened.list_memories(), [])
+
+    def test_memory_rejects_empty_or_oversized_content(self):
+        with self.assertRaises(ValueError):
+            self.server.store.add_memory("  ")
+        with self.assertRaises(ValueError):
+            self.server.store.add_memory("x" * 2001)
+
     def test_rejects_unapproved_origin(self):
         status, _ = self.request("GET", "/health",
             headers={"Origin": "https://untrusted.example"})
