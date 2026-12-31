@@ -55,6 +55,20 @@ def _parse_gpu_engine_samples(payload: str) -> float | None:
     return round(min(100.0, max(engines.values())), 1)
 
 
+def _cpu_percent_from_samples(previous: tuple[int, int, int] | None,
+                              current: tuple[int, int, int]) -> float | None:
+    """Calculate CPU busy percentage from consecutive Windows system-time samples."""
+    if previous is None:
+        return None
+    idle_delta = current[0] - previous[0]
+    total_delta = ((current[1] - previous[1]) +
+                   (current[2] - previous[2]))
+    if total_delta <= 0:
+        return None
+    return round(max(0.0, min(100.0,
+        100.0 * (1.0 - idle_delta / total_delta))), 1)
+
+
 def _get_gpu_percent() -> tuple[float | None, str]:
     """Read Windows GPU Engine performance counters, cached to limit overhead."""
     global _gpu_last_check, _gpu_cached, _gpu_note
@@ -122,17 +136,10 @@ def get_system_metrics() -> dict:
             return (value.dwHighDateTime << 32) | value.dwLowDateTime
 
         sample = (ticks(idle), ticks(kernel_time), ticks(user_time))
-        cpu_percent = None
         with _lock:
             previous = _previous_cpu
             _previous_cpu = sample
-        if previous is not None:
-            idle_delta = sample[0] - previous[0]
-            total_delta = ((sample[1] - previous[1]) +
-                           (sample[2] - previous[2]))
-            if total_delta > 0:
-                cpu_percent = round(max(0.0, min(100.0,
-                    100.0 * (1.0 - idle_delta / total_delta))), 1)
+        cpu_percent = _cpu_percent_from_samples(previous, sample)
 
         memory = MEMORYSTATUSEX()
         memory.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
