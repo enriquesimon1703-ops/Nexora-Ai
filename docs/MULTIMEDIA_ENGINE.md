@@ -20,7 +20,7 @@ All routes require the NEXORA bearer token:
 - `GET /api/v1/media/jobs/{job_id}` checks task status and returns local output metadata.
 - `GET /api/v1/media/jobs/{job_id}/outputs/{index}` streams one validated output through the authenticated NEXORA API. The UI previews supported image/video formats and offers a download.
 
-The UI includes a local workflow-profile manager: users can save, list, load, filter by image/video type, and delete their own ComfyUI API workflows in the local SQLite database. Profiles are validated before saving and again before submission; the graph must contain 1–500 nodes, each with an inputs object, and the prompt placeholder must be inside node inputs. The creation panel checks engine availability, polls jobs, previews supported outputs, and offers downloads. It is not a visual graph editor and does not install models or custom nodes. A successful queue response is not proof that a model finished rendering.
+The UI includes a local workflow-profile manager: users can save, list, load, filter by image/video type, and delete their own ComfyUI API workflows in the local SQLite database. It also includes reusable configuration presets for aspect ratio, width, height, steps, CFG, sampler, seed, and (for video) frame count. Presets are validated and stored locally; loading one fills the form only. NEXORA deliberately does not inject these values into arbitrary workflow nodes because node layouts and input names vary. To affect an actual render, the supplied workflow must already use matching settings or be edited in ComfyUI. Profiles are validated before saving and again before submission; the graph must contain 1–500 nodes, each with an inputs object, and the prompt placeholder must be inside node inputs. The creation panel checks engine availability, polls jobs, shows the queue position when ComfyUI exposes it, previews supported outputs, and offers downloads. While a job is running, the UI does not invent a percentage: ComfyUI's basic queue/history endpoints do not provide a dependable per-job completion percentage. It is not a visual graph editor and does not install models or custom nodes. A successful queue response is not proof that a model finished rendering.
 
 ## Workflow profiles
 
@@ -33,3 +33,12 @@ Profiles are stored on the same computer in NEXORA's local SQLite database. The 
 - NEXORA does not claim to train its own image/video foundation models.
 - Requests to ComfyUI do not follow HTTP redirects, preventing a local endpoint from redirecting prompts or generated-file requests to another host.
 - No remote API provider is enabled in this stage. Any future cloud provider must be opt-in, disclose data transfer and cost, and keep credentials out of the repository.
+
+
+## Reusable generation presets and queue status
+
+Configuration presets are separate from workflow profiles and are stored in the local SQLite database. Supported preferences are aspect ratio, width/height (multiples of 64 from 256 to 4096), steps (1–150), CFG (0–30), sampler text, seed (-1 for random or a non-negative integer), and video frame count (1–240). Presets are validated by the local API and can be saved, loaded into the form, filtered by image/video type, and deleted.
+
+These are **preferences, not automatic workflow edits**. ComfyUI API graphs differ by model and custom nodes, so applying a generic width/steps/sampler value to an arbitrary graph could change the wrong node or break it. A future explicit node-mapping feature can connect these fields to selected workflow node IDs and input names.
+
+Task monitoring reads ComfyUI history first and its queue snapshot when a job is not yet in history. It can report queued/running state and queue position when available. It intentionally does not display a fabricated percentage. A running task with no matching queue entry remains reported as running with an unknown position until history confirms completion or failure.
