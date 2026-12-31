@@ -39,3 +39,13 @@ La comprobación de VRAM dedicada todavía no está disponible de forma fiable p
 NEXORA intenta leer en Windows los contadores `GPU Adapter Memory\Dedicated Usage` y `Dedicated Limit`. El segundo es el presupuesto de memoria dedicado administrado por WDDM, no necesariamente la capacidad física total de la tarjeta. Si Windows no publica ambos contadores para el mismo adaptador, el dato queda como no disponible.
 
 El ajuste `Auto` solicita todas las capas GPU únicamente cuando el backend declara soporte y el presupuesto disponible supera el tamaño del GGUF por 1,10 más una reserva de 2 GiB. Si no puede medir VRAM o no hay margen suficiente, selecciona CPU. Es una regla conservadora de encaje aproximado, no una garantía de carga: el contexto, el formato del modelo y el runtime afectan el consumo. El offload parcial manual sigue disponible.
+
+
+## Ajustes opcionales del motor llama.cpp
+
+NEXORA serializa las solicitudes de generación que comparten una misma instancia del modelo. Esto evita ejecuciones simultáneas sobre el mismo contexto llama.cpp y mantiene asociadas las métricas a la respuesta correcta. Las solicitudes concurrentes esperan su turno; no se descartan.
+
+- `NEXORA_MODEL_THREADS`: hilos CPU para inferencia. Valor predeterminado `0`, que deja que llama.cpp elija automáticamente. Para fijarlo, usa un entero entre 1 y 256.
+- `NEXORA_MODEL_BATCH_SIZE`: tamaño de lote para procesar el prompt. Valor predeterminado `512`; rango permitido de 32 a 2048. Un lote menor puede reducir memoria temporal a costa de procesar prompts más despacio; uno mayor puede acelerar la evaluación del prompt, pero consume más memoria.
+
+Estos controles se leen al iniciar/cargar el modelo. Cambiarlos requiere reiniciar NEXORA o volver a cargar el modelo. No cambian la cuantización, el contexto ni la cantidad de capas GPU seleccionadas. El ajuste de hilos queda en automático por defecto y no se promete una mejora de velocidad sin medirla en el equipo real.
