@@ -384,7 +384,10 @@ async function refreshDesktopModel() {
   if (!window.pywebview?.api?.get_model_info) return;
   try {
     const info = await window.pywebview.api.get_model_info();
-    if (info.ready) setStatus("Modelo: " + info.name, "ready");
+    if (info.ready) {
+      const gpu = info.gpu_layers === -1 ? "GPU: auto" : "GPU: " + (info.gpu_layers || 0) + " capas";
+      setStatus("Modelo: " + info.name + " · " + gpu, "ready");
+    }
     else setStatus("Core activo · Selecciona un modelo", "unknown");
   } catch { /* Desktop bridge may still be initializing. */ }
 }
@@ -618,6 +621,8 @@ async function loadSettings() {
     $("temperature-input").value = data.settings.temperature;
     $("temperature-value").textContent = data.settings.temperature;
     $("tokens-input").value = data.settings.max_tokens;
+    $("context-input").value = data.settings.context_size || 4096;
+    $("gpu-layers-input").value = String(data.settings.gpu_layers ?? 0);
     $("settings-message").textContent = "Ajustes cargados desde este equipo.";
   } catch (error) {
     $("settings-message").textContent = error.message;
@@ -644,12 +649,14 @@ $("settings-form").addEventListener("submit", async (event) => {
       body: JSON.stringify({
         system_prompt: $("personality-input").value,
         temperature: Number($("temperature-input").value),
-        max_tokens: Number($("tokens-input").value)
+        max_tokens: Number($("tokens-input").value),
+        context_size: Number($("context-input").value),
+        gpu_layers: Number($("gpu-layers-input").value)
       })
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error?.message || "No se pudieron guardar los ajustes.");
-    $("settings-message").textContent = "Ajustes guardados en este equipo.";
+    $("settings-message").textContent = "Ajustes guardados. Contexto y GPU se aplicarán al volver a cargar el modelo.";
   } catch (error) {
     $("settings-message").textContent = error.message;
   } finally {
