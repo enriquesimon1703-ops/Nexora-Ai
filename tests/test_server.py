@@ -408,3 +408,38 @@ class CoreApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AgentEngineTests(unittest.TestCase):
+    def test_safe_calculator_allows_arithmetic(self):
+        from nexora_core.agent import safe_calculate
+        self.assertEqual(safe_calculate("(12 + 3) * 4"), 60)
+        self.assertEqual(safe_calculate("2 ** 3"), 8)
+
+    def test_safe_calculator_rejects_code_and_names(self):
+        from nexora_core.agent import safe_calculate
+        for expression in ("__import__('os').system('whoami')", "x + 1", "1 / 0"):
+            with self.subTest(expression=expression), self.assertRaises(ValueError):
+                safe_calculate(expression)
+
+    def test_agent_executes_only_allowlisted_calculator_tool(self):
+        from nexora_core.agent import run_agent
+        class FakeProvider:
+            def __init__(self): self.calls = 0
+            def generate_chat(self, messages):
+                self.calls += 1
+                if self.calls == 1:
+                    return json.dumps({"type":"plan","summary":"Calcular","steps":[{"tool":"calculator","input":{"expression":"7*8"}}]})
+                return "El resultado es 56."
+        result = run_agent(FakeProvider(), "¿Cuánto es 7 por 8?")
+        self.assertTrue(result["completed"])
+        self.assertEqual(result["steps"][0]["result"], 56)
+        self.assertEqual(result["answer"], "El resultado es 56.")
+
+    def test_agent_rejects_unapproved_tool(self):
+        from nexora_core.agent import run_agent
+        class FakeProvider:
+            def generate_chat(self, messages):
+                return json.dumps({"type":"plan","summary":"Ejecutar","steps":[{"tool":"run_command","input":{"command":"whoami"}}]})
+        with self.assertRaises(ValueError):
+            run_agent(FakeProvider(), "Ejecuta algo.")
