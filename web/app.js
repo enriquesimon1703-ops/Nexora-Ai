@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const state = { base: "http://127.0.0.1:8765", token: "", busy: false, conversationId: null };
+const state = { base: "http://127.0.0.1:8765", token: "", busy: false, conversationId: null, documentFile: null };
 
 function setStatus(label, kind = "unknown") {
   $("model-label").textContent = label;
@@ -47,6 +47,7 @@ function setBusy(value) {
   state.busy = value;
   $("send-button").disabled = value;
   $("message-input").disabled = value;
+  $("document-select").disabled = value;
 }
 async function loadConversations() {
   if (!state.token) return;
@@ -95,16 +96,36 @@ async function sendMessage(raw) {
   waiting.querySelector(".message-body").classList.add("typing");
   setBusy(true);
   try {
-    const response = await api("/api/v1/chat", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, conversation_id: state.conversationId })
-    });
+    let response;
+    if (state.documentFile) {
+      const file = state.documentFile;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      }
+      response = await api("/api/v1/documents/analyze", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename: file.name, content_base64: btoa(binary), question: message })
+      });
+    } else {
+      response = await api("/api/v1/chat", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message, conversation_id: state.conversationId })
+      });
+    }
     const data = await response.json();
     waiting.remove();
     if (!response.ok) {
       const detail = data.error?.message || "No se pudo completar la solicitud.";
       addMessage("assistant", detail + (data.error?.code ? "\nCódigo: " + data.error.code : ""), true);
       if (response.status === 401 || response.status === 503) showConnection();
+    } else if (state.documentFile) {
+      addMessage("assistant", data.answer || "El modelo local no devolvió un análisis.");
+      state.documentFile = null;
+      $("document-input").value = "";
+      $("document-chip").textContent = "";
+      $("document-chip").classList.add("hidden");
     } else {
       state.conversationId = data.conversation_id;
       addMessage("assistant", data.message || "El modelo local devolvió una respuesta vacía.");
@@ -292,6 +313,27 @@ $("save-connection").addEventListener("click", async () => {
     } catch { $("connection-message").textContent = "No se pudo conectar con el servicio local."; }
   }
 });
+
+$("document-select").addEventListener("click", () => $("document-input").click());
+$("document-input").addEventListener("change", () => {
+  const file = $("document-input").files?.[0] || null;
+  if (!file) return;
+  const allowed = /\.(pdf|txt|docx)$/i.test(file.name);
+  if (!allowed) {
+    addMessage("assistant", "Formato no compatible. Selecciona un archivo PDF, TXT o DOCX.", true);
+    $("document-input").value = "";
+    return;
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    addMessage("assistant", "El archivo supera el límite de 5 MB.", true);
+    $("document-input").value = "";
+    return;
+  }
+  state.documentFile = file;
+  $("document-chip").textContent = "Adjunto: " + file.name + " · " + (file.size / 1024 / 1024).toFixed(2) + " MB";
+  $("document-chip").classList.remove("hidden");
+  $("message-input").focus();
+});
 $("chat-form").addEventListener("submit", (event) => { event.preventDefault(); sendMessage($("message-input").value); });
 $("message-input").addEventListener("input", (event) => {
   event.target.style.height = "auto";
@@ -305,6 +347,9 @@ document.querySelectorAll("[data-prompt]").forEach((button) => button.addEventLi
 }));
 $("new-chat").addEventListener("click", () => {
   state.conversationId = null;
+  state.documentFile = null;
+  $("document-input").value = "";
+  $("document-chip").classList.add("hidden");
   $("messages").replaceChildren();
   $("messages").classList.add("hidden");
   $("welcome").classList.remove("hidden");
