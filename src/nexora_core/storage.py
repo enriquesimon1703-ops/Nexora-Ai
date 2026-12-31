@@ -120,6 +120,76 @@ class ConversationStore:
             db.execute("DELETE FROM conversations WHERE id=?", (conversation_id,))
         return True
 
+    def export_conversations(self) -> dict:
+        """Return a versioned, portable backup of conversations and messages."""
+        with self._connect() as db:
+            conversations = db.execute(
+                "SELECT id, title, created_at, updated_at FROM conversations ORDER BY created_at, id"
+            ).fetchall()
+            result = []
+            for conversation in conversations:
+                messages = db.execute(
+                    "SELECT role, content, created_at FROM messages WHERE conversation_id=? ORDER BY id",
+                    (conversation["id"],),
+                ).fetchall()
+                result.append({**dict(conversation), "messages": [dict(message) for message in messages]})
+        return {"format": "nexora-conversations", "version": 1,
+                "exported_at": self._now(), "conversations": result}
+
+    def import_conversations(self, backup: dict) -> dict:
+        """Validate the complete backup, then merge new conversation IDs atomically."""
+        if not isinstance(backup, dict) or backup.get("format") != "nexora-conversations" or backup.get("version") != 1:
+            raise ValueError("El archivo no es una copia de conversaciones NEXORA compatible.")
+        conversations = backup.get("conversations")
+        if not isinstance(conversations, list) or len(conversations) > 1000:
+            raise ValueError("La copia debe contener como máximo 1000 conversaciones.")
+        validated, seen_ids, total_messages = [], set(), 0
+        for item in conversations:
+            if not isinstance(item, dict):
+                raise ValueError("La copia contiene una conversación no válida.")
+            conversation_id, title = item.get("id"), item.get("title")
+            created_at, updated_at, messages = item.get("created_at"), item.get("updated_at"), item.get("messages")
+            if not isinstance(conversation_id, str) or len(conversation_id) > 64:
+                raise ValueError("La copia contiene un identificador no válido.")
+            try:
+                uuid.UUID(conversation_id)
+            except (ValueError, AttributeError):
+                raise ValueError("La copia contiene un identificador no válido.") from None
+            if conversation_id in seen_ids:
+                raise ValueError("La copia contiene conversaciones duplicadas.")
+            seen_ids.add(conversation_id)
+            if not isinstance(title, str) or not title.strip() or len(title) > 80:
+                raise ValueError("La copia contiene un título no válido.")
+            if not isinstance(created_at, str) or not isinstance(updated_at, str) or not isinstance(messages, list):
+                raise ValueError("La copia contiene fechas o mensajes no válidos.")
+            clean_messages = []
+            for message in messages:
+                if not isinstance(message, dict):
+                    raise ValueError("La copia contiene un mensaje no válido.")
+                role, content, created = message.get("role"), message.get("content"), message.get("created_at")
+                if role not in ("user", "assistant") or not isinstance(content, str) or len(content) > 100000 or not isinstance(created, str):
+                    raise ValueError("La copia contiene un mensaje con datos no válidos.")
+                clean_messages.append((role, content, created))
+            total_messages += len(clean_messages)
+            if total_messages > 20000:
+                raise ValueError("La copia supera el límite de 20000 mensajes.")
+            validated.append((conversation_id, title.strip(), created_at, updated_at, clean_messages))
+        imported = skipped = imported_messages = 0
+        with self._connect() as db:
+            for conversation_id, title, created_at, updated_at, messages in validated:
+                if db.execute("SELECT 1 FROM conversations WHERE id=?", (conversation_id,)).fetchone():
+                    skipped += 1
+                    continue
+                db.execute("INSERT INTO conversations(id,title,created_at,updated_at) VALUES(?,?,?,?)",
+                           (conversation_id, title, created_at, updated_at))
+                db.executemany(
+                    "INSERT INTO messages(conversation_id,role,content,created_at) VALUES(?,?,?,?)",
+                    [(conversation_id, role, content, created) for role, content, created in messages],
+                )
+                imported += 1
+                imported_messages += len(messages)
+        return {"imported": imported, "skipped": skipped, "messages": imported_messages}
+
     def add_memory(self, content: str) -> dict:
         """Save a memory only when explicitly submitted by the local user."""
         value = content.strip()
