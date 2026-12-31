@@ -11,7 +11,7 @@ from nexora_core.desktop import DesktopBridge, _stop_server, _stop_local_servers
 
 class FakeStore:
     def get_settings(self):
-        return {"temperature": 0.3, "max_tokens": 256}
+        return {"temperature": 0.3, "max_tokens": 256, "context_size": 2048, "gpu_layers": 0}
 
 
 class FakeCore:
@@ -22,9 +22,12 @@ class FakeCore:
 
 
 class FakeProvider:
-    def __init__(self, path, n_ctx):
+    def __init__(self, path, n_ctx, gpu_layers=0):
         self.path = path
         self.n_ctx = n_ctx
+        self.context_size = n_ctx
+        self.gpu_layers = gpu_layers
+        self.gpu_offload_supported = False
         self.temperature = 0.7
         self.max_tokens = 1024
 
