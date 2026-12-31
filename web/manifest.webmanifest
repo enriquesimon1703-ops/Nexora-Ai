@@ -1,0 +1,14 @@
+{
+  "id": "./",
+  "name": "NEXORA AI",
+  "short_name": "NEXORA",
+  "description": "Interfaz web de NEXORA AI",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090b12",
+  "theme_color": "#090b12",
+  "icons": []
+}
