@@ -550,6 +550,8 @@ async function loadMemories() {
     const response = await api("/api/v1/memories", { cache: "no-store" });
     if (!response.ok) throw new Error("No se pudieron cargar los recuerdos.");
     const data = await response.json();
+    const heading = document.querySelector("#memory-panel .memory-list-heading");
+    if (heading) heading.textContent = "RECUERDOS GUARDADOS (" + (data.memories?.length || 0) + ")";
     list.replaceChildren();
     if (!data.memories?.length) {
       const empty = document.createElement("p");
