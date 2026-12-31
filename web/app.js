@@ -782,6 +782,20 @@ window.addEventListener("pywebviewready", () => {
   if (!button) return;
   const message = $("media-message");
   const setMessage = (value) => { message.textContent = value; };
+  const panel = button.closest("details");
+  panel?.addEventListener("toggle", async () => {
+    if (!panel.open || !state.token) return;
+    setMessage("Comprobando motor multimedia local…");
+    try {
+      const response = await api("/api/v1/media/status", { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message || "No se pudo consultar el motor.");
+      const media = data.media;
+      setMessage(media.available
+        ? "ComfyUI está disponible en este equipo. Selecciona un workflow API compatible."
+        : "ComfyUI no está disponible. " + (media.error || "Inicia el motor local."));
+    } catch (error) { setMessage(error.message); }
+  });
   $("media-workflow").addEventListener("change", () => {
     const file = $("media-workflow").files?.[0];
     if (file && file.size > 2 * 1024 * 1024) {
@@ -813,6 +827,7 @@ window.addEventListener("pywebviewready", () => {
         try {
           if (Date.now() - started > 10 * 60 * 1000) {
             setMessage("La tarea sigue sin confirmación tras 10 minutos. Comprueba la cola y el historial de ComfyUI.");
+            button.disabled = false;
             return;
           }
           const statusResponse = await api("/api/v1/media/jobs/" + encodeURIComponent(jobId), { cache: "no-store" });
