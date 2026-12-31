@@ -59,3 +59,13 @@
 .diagnostics-grid span{font-size:9px;color:#8793aa}
 .diagnostics-grid b{font-size:10px;color:#e0e6f4;overflow-wrap:anywhere}
 .diagnostics-card p{font-size:9px;line-height:1.5;color:#8995aa;margin:10px 1px 0}
+
+
+.message-meta {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--muted, #9299a8);
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: .01em;
+}
