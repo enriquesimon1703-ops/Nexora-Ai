@@ -403,15 +403,22 @@ function renderModelDiagnostics(info) {
   set("diag-acceleration", !supported ? "No disponible" : layers === 0 ? "No solicitada" : "Solicitada; falta verificar uso");
   set("diag-layers", layers === -1 ? "Todas (auto)" : String(layers));
   set("diag-context", Number(info.context_size || 0).toLocaleString("es-ES") + " tokens");
-  set("diag-memory", "No disponible");
-  set("diag-note", supported
-    ? "El backend admite offload. Confirma el uso real en el Administrador de tareas de Windows durante una respuesta."
-    : "El runtime actual no informa soporte de offload GPU. NEXORA está en modo CPU; no se atribuye uso de GPU.");
+  set("diag-memory", info.gpu_memory_label || "VRAM dedicada no disponible");
+  set("diag-note", info.gpu_layer_strategy || (supported
+    ? "El backend admite offload; confirma la actividad real durante una respuesta."
+    : "El runtime actual no informa soporte de offload GPU. NEXORA está en modo CPU."));
 }
 async function refreshDesktopModel() {
   if (!window.pywebview?.api?.get_model_info) return;
   try {
     const info = await window.pywebview.api.get_model_info();
+    if (window.pywebview.api.get_system_metrics) {
+      const metrics = await window.pywebview.api.get_system_metrics();
+      const memory = metrics?.gpu_memory;
+      info.gpu_memory_label = memory?.available
+        ? memory.used_gb + " / " + memory.budget_gb + " GB (presupuesto dedicado)"
+        : "VRAM dedicada no disponible";
+    }
     renderModelDiagnostics(info);
     if (info.ready) {
       const gpu = info.gpu_layers === -1 ? "GPU: auto" : "GPU: " + (info.gpu_layers || 0) + " capas";
