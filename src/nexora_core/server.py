@@ -16,6 +16,7 @@ from .storage import ConversationStore
 
 MAX_BODY_BYTES = 64 * 1024
 MAX_DOCUMENT_REQUEST_BYTES = 7 * 1024 * 1024
+MAX_BACKUP_BYTES = 10 * 1024 * 1024
 ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
 MAX_HISTORY_MESSAGES = 20
 
@@ -158,8 +159,48 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 return
             self._send(200, {"conversation": conversation}, self._cors_headers)
             return
+        if path == "/api/v1/conversations/import":
+            if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
+                self._send(415, {"error": {"code": "UNSUPPORTED_MEDIA_TYPE", "message": "Usa application/json."}}, self._cors_headers)
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                length = -1
+            if length < 1 or length > MAX_BACKUP_BYTES:
+                self._send(413, {"error": {"code": "INVALID_BACKUP_SIZE", "message": "La copia debe pesar entre 1 byte y 10 MB."}}, self._cors_headers)
+                return
+            try:
+                backup = json.loads(self.rfile.read(length))
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                self._send(400, {"error": {"code": "INVALID_BACKUP_JSON", "message": "El archivo de copia no contiene JSON válido."}}, self._cors_headers)
+                return
+            try:
+                result = self.server.store.import_conversations(backup)
+            except ValueError as exc:
+                self._send(400, {"error": {"code": "INVALID_BACKUP", "message": str(exc)}}, self._cors_headers)
+                return
+            self._send(200, {"result": result}, self._cors_headers)
+            return
         if path == "/api/v1/settings":
             self._send(200, {"settings": self.server.store.get_settings()}, self._cors_headers)
+            return
+        if path == "/api/v1/conversations/export":
+            backup = self.server.store.export_conversations()
+            body = _json_bytes(backup)
+            if len(body) > MAX_BACKUP_BYTES:
+                self._send(413, {"error": {"code": "BACKUP_TOO_LARGE", "message": "La copia supera el límite de 10 MB."}}, self._cors_headers)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="nexora-conversations-backup.json"')
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            for key, value in self._cors_headers.items():
+                self.send_header(key, value)
+            self.end_headers()
+            self.wfile.write(body)
             return
         if path == "/api/v1/conversations":
             self._send(200, {"conversations": self.server.store.list()}, self._cors_headers)
