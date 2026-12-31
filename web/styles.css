@@ -69,3 +69,12 @@
   line-height: 1.5;
   letter-spacing: .01em;
 }
+
+
+.media-studio { flex-basis: 100%; margin-top: 8px; border-top: 1px solid var(--border, #34343a); padding-top: 8px; }
+.media-studio summary { cursor: pointer; color: var(--text, #eee); font-size: 13px; font-weight: 600; padding: 6px 2px; }
+.media-studio-fields { display: grid; gap: 8px; padding: 10px 2px; }
+.media-studio-fields label { color: var(--muted, #aaa); font-size: 12px; }
+.media-studio-fields select, .media-studio-fields textarea, .media-studio-fields input[type=file] { width: 100%; min-width: 0; border: 1px solid var(--border, #444); border-radius: 9px; padding: 9px; background: var(--surface, #202024); color: var(--text, #eee); font: inherit; }
+.media-studio-fields textarea { resize: vertical; }
+.media-message { margin: 0; color: var(--muted, #aaa); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
