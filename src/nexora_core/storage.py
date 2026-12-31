@@ -1,4 +1,4 @@
-"""SQLite persistence for local NEXORA conversations."""
+"""SQLite persistence for local NEXORA conversations and user-approved memories."""
 from __future__ import annotations
 
 import os
@@ -35,6 +35,11 @@ class ConversationStore:
                 content TEXT NOT NULL, created_at TEXT NOT NULL
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, id)")
+            db.execute("""CREATE TABLE IF NOT EXISTS memories (
+                id TEXT PRIMARY KEY, content TEXT NOT NULL,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_memories_updated ON memories(updated_at DESC)")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.db_path, timeout=10)
@@ -89,3 +94,27 @@ class ConversationStore:
                 return None
             rows = db.execute("SELECT id, role, content, created_at FROM messages WHERE conversation_id=? ORDER BY id", (conversation_id,)).fetchall()
         return [dict(row) for row in rows]
+
+    def add_memory(self, content: str) -> dict:
+        """Save a memory only when explicitly submitted by the local user."""
+        value = content.strip()
+        if not value or len(value) > 2000:
+            raise ValueError("Memory must contain 1 to 2000 characters.")
+        memory_id = str(uuid.uuid4())
+        now = self._now()
+        with self._connect() as db:
+            db.execute("INSERT INTO memories VALUES (?, ?, ?, ?)",
+                       (memory_id, value, now, now))
+        return {"id": memory_id, "content": value, "created_at": now, "updated_at": now}
+
+    def list_memories(self) -> list[dict]:
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT id, content, created_at, updated_at FROM memories ORDER BY updated_at DESC LIMIT 500"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def delete_memory(self, memory_id: str) -> bool:
+        with self._connect() as db:
+            cursor = db.execute("DELETE FROM memories WHERE id=?", (memory_id,))
+        return cursor.rowcount > 0
