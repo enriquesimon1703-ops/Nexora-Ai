@@ -71,6 +71,18 @@
             <option value="-1">-1 · Todas las capas posibles</option>
           </select>
           <small class="settings-hint">En tarjetas AMD de Windows se necesita una compilación de llama.cpp con Vulkan. Si no está disponible, NEXORA avisará y no fingirá usar la GPU. Los cambios de contexto y GPU se aplican al volver a cargar el modelo.</small>
+          <div class="diagnostics-card" id="model-diagnostics" aria-live="polite">
+            <div class="diagnostics-heading">DIAGNÓSTICO DEL MOTOR</div>
+            <div class="diagnostics-grid">
+              <div><span>Modelo</span><b id="diag-model">Sin modelo</b></div>
+              <div><span>Backend</span><b id="diag-backend">No comprobado</b></div>
+              <div><span>Aceleración</span><b id="diag-acceleration">Inactiva</b></div>
+              <div><span>Capas GPU</span><b id="diag-layers">0</b></div>
+              <div><span>Contexto</span><b id="diag-context">—</b></div>
+              <div><span>VRAM / RAM</span><b id="diag-memory">No disponible</b></div>
+            </div>
+            <p id="diag-note">El estado del backend no equivale a una medición de uso real de GPU.</p>
+          </div>
           <div class="memory-form-bottom"><span id="settings-message">Ajustes locales del modelo.</span><button class="primary small" type="submit">Guardar ajustes</button></div>
         </form>
       </section>
