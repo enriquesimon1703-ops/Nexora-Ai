@@ -103,5 +103,49 @@ class DesktopBridgeTests(unittest.TestCase):
         self.assertNotIn(str(self.temp_dir.name), json.dumps(result))
 
 
+    def test_library_lists_only_gguf_files_without_full_paths(self):
+        models_dir = Path(self.temp_dir.name) / "models"
+        models_dir.mkdir()
+        (models_dir / "alpha.gguf").write_bytes(b"12345")
+        (models_dir / "notes.txt").write_text("not a model", encoding="utf-8")
+        (models_dir / "folder.gguf").mkdir()
+        self.bridge.models_dir = models_dir
+        self.bridge.config_path.write_text(
+            json.dumps({"model_path": str(models_dir / "alpha.gguf")}),
+            encoding="utf-8",
+        )
+        result = self.bridge.list_models()
+        self.assertTrue(result["ok"])
+        self.assertEqual(len(result["models"]), 1)
+        self.assertEqual(result["models"][0]["name"], "alpha.gguf")
+        self.assertEqual(result["models"][0]["size_bytes"], 5)
+        self.assertTrue(result["models"][0]["active"])
+        self.assertNotIn(str(models_dir), json.dumps(result["models"]))
+
+    def test_library_load_activates_selected_model_and_persists_it(self):
+        models_dir = Path(self.temp_dir.name) / "models"
+        models_dir.mkdir()
+        model = models_dir / "library-model.gguf"
+        model.write_bytes(b"gguf")
+        self.bridge.models_dir = models_dir
+        with patch("nexora_core.desktop.LlamaCppProvider", FakeProvider):
+            result = self.bridge.load_library_model(model.name)
+        self.assertEqual(result, {"ok": True, "name": model.name})
+        self.assertIsInstance(self.core.model_provider, FakeProvider)
+        self.assertEqual(self.core.model_provider.temperature, 0.3)
+        saved = json.loads(self.bridge.config_path.read_text(encoding="utf-8"))
+        self.assertEqual(saved["model_path"], str(model.resolve()))
+
+    def test_library_rejects_path_traversal_and_missing_files(self):
+        models_dir = Path(self.temp_dir.name) / "models"
+        models_dir.mkdir()
+        self.bridge.models_dir = models_dir
+        traversal = self.bridge.load_library_model("../outside.gguf")
+        missing = self.bridge.load_library_model("missing.gguf")
+        self.assertFalse(traversal["ok"])
+        self.assertFalse(missing["ok"])
+        self.assertIsNotNone(self.core.model_provider)
+
+
 if __name__ == "__main__":
     unittest.main()
