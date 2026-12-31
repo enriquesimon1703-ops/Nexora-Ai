@@ -22,6 +22,8 @@ class LlamaCppProvider:
         if not path.is_file():
             raise RuntimeError(f"Model file does not exist: {path}")
         self._model = Llama(model_path=str(path), n_ctx=context_size, verbose=False)
+        self.temperature = 0.7
+        self.max_tokens = 1024
 
     def generate(self, message: str) -> str:
         return self.generate_chat([{"role": "user", "content": message}])
@@ -30,8 +32,8 @@ class LlamaCppProvider:
         """Generate from a bounded conversation history using only the local model."""
         result = self._model.create_chat_completion(
             messages=messages,
-            max_tokens=1024,
-            temperature=0.7,
+            max_tokens=self.max_tokens,
+            temperature=self.temperature,
         )
         choices = result.get("choices", [])
         if not choices:
