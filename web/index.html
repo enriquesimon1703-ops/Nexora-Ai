@@ -123,6 +123,19 @@
       <footer class="composer-wrap">
         <form class="composer" id="chat-form">
           <div class="document-tools"><input id="document-input" type="file" accept=".pdf,.txt,.docx,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden><button id="document-select" class="document-button" type="button">＋ Adjuntar PDF, TXT o DOCX</button><span id="document-chip" class="document-chip hidden"></span></div>
+          <details class="media-studio">
+            <summary>✦ Crear imagen o vídeo</summary>
+            <div class="media-studio-fields">
+              <label for="media-kind">Tipo de creación</label>
+              <select id="media-kind"><option value="image">Imagen</option><option value="video">Vídeo</option></select>
+              <label for="media-prompt">Describe lo que quieres crear</label>
+              <textarea id="media-prompt" rows="3" maxlength="4000" placeholder="Describe la escena, el estilo y los detalles…"></textarea>
+              <label for="media-workflow">Workflow API JSON de ComfyUI</label>
+              <input id="media-workflow" type="file" accept=".json,application/json">
+              <button id="media-generate" class="document-button" type="button">Enviar al motor local</button>
+              <p id="media-message" class="media-message" aria-live="polite">Requiere ComfyUI local, un workflow y los modelos correspondientes.</p>
+            </div>
+          </details>
           <textarea id="message-input" rows="1" placeholder="Escribe un mensaje a NEXORA…" aria-label="Mensaje" maxlength="12000"></textarea>
           <div class="composer-bottom"><span><span class="lock">⌑</span> Procesamiento local · Sin envío a la nube</span><button class="send-button" id="send-button" type="submit" aria-label="Enviar mensaje">↑</button></div>
         </form>
