@@ -286,3 +286,62 @@ $("memory-form").addEventListener("submit", async (event) => {
     save.disabled = false;
   }
 });
+
+
+// Ajustes persistentes de personalidad y generación del modelo.
+function showSettings() {
+  $("settings-panel").classList.remove("hidden");
+  loadSettings();
+}
+function hideSettings() { $("settings-panel").classList.add("hidden"); }
+async function loadSettings() {
+  if (!state.token) {
+    $("settings-message").textContent = "Conecta NEXORA Core para cargar los ajustes.";
+    return;
+  }
+  try {
+    const response = await api("/api/v1/settings", { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message || "No se pudieron cargar los ajustes.");
+    $("personality-input").value = data.settings.system_prompt;
+    $("temperature-input").value = data.settings.temperature;
+    $("temperature-value").textContent = data.settings.temperature;
+    $("tokens-input").value = data.settings.max_tokens;
+    $("settings-message").textContent = "Ajustes cargados desde este equipo.";
+  } catch (error) {
+    $("settings-message").textContent = error.message;
+  }
+}
+$("settings-toggle").addEventListener("click", showSettings);
+$("close-settings").addEventListener("click", hideSettings);
+$("temperature-input").addEventListener("input", (event) => {
+  $("temperature-value").textContent = Number(event.target.value).toFixed(1);
+});
+$("settings-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!state.token) {
+    $("settings-message").textContent = "Primero conecta NEXORA Core.";
+    return;
+  }
+  const save = event.submitter;
+  save.disabled = true;
+  $("settings-message").textContent = "Guardando ajustes…";
+  try {
+    const response = await api("/api/v1/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        system_prompt: $("personality-input").value,
+        temperature: Number($("temperature-input").value),
+        max_tokens: Number($("tokens-input").value)
+      })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message || "No se pudieron guardar los ajustes.");
+    $("settings-message").textContent = "Ajustes guardados en este equipo.";
+  } catch (error) {
+    $("settings-message").textContent = error.message;
+  } finally {
+    save.disabled = false;
+  }
+});
