@@ -252,7 +252,25 @@ async function sendMessage(raw) {
       $("document-chip").classList.add("hidden");
     } else {
       state.conversationId = data.conversation_id;
-      addMessage("assistant", data.message || "El modelo local devolvió una respuesta vacía.");
+      const reply = addMessage("assistant", data.message || "El modelo local devolvió una respuesta vacía.");
+      if (data.performance && !data.error) {
+        const stats = data.performance;
+        const details = [];
+        if (Number.isFinite(stats.tokens_per_second)) details.push(stats.tokens_per_second.toFixed(1) + " tokens/s");
+        if (Number.isFinite(stats.elapsed_seconds)) details.push(stats.elapsed_seconds.toFixed(2) + " s");
+        if (Number.isFinite(stats.prompt_tokens) && Number.isFinite(stats.completion_tokens)) {
+          details.push(stats.prompt_tokens + " entrada · " + stats.completion_tokens + " salida");
+        }
+        if (Number.isFinite(stats.history_messages)) {
+          details.push("contexto: " + stats.history_messages + " mensajes · ventana " + stats.context_window + " tokens");
+        }
+        if (details.length) {
+          const meta = document.createElement("small");
+          meta.className = "message-meta";
+          meta.textContent = details.join("  ·  ");
+          reply.querySelector(".message-body").append(document.createElement("br"), meta);
+        }
+      }
       await loadConversations();
     }
   } catch {
