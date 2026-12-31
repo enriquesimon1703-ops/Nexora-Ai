@@ -18,8 +18,9 @@ All routes require the NEXORA bearer token:
 - `GET /api/v1/media/status` checks whether local ComfyUI is reachable.
 - `POST /api/v1/media/jobs` accepts JSON: `{"kind":"image","prompt":"...","workflow":{...}}` (or `"video"`). The workflow is a ComfyUI API-format graph with `{{PROMPT}}` in its positive prompt node.
 - `GET /api/v1/media/jobs/{job_id}` checks task status and returns local output metadata.
+- `GET /api/v1/media/jobs/{job_id}/outputs/{index}` streams one validated output through the authenticated NEXORA API. The UI previews supported image/video formats and offers a download.
 
-The API queues workflows and reports output metadata. It does not yet provide a polished visual editor, workflow/model manager, output gallery, or automatic download/import of generated files. Those are subsequent milestones. A successful queue response is not proof that a model finished rendering.
+The UI now includes a basic creation panel, checks local engine availability, polls jobs, previews supported outputs, and offers downloads. It still does not provide a polished visual editor, workflow/model manager, built-in model installer, or bundled generation models. A successful queue response is not proof that a model finished rendering.
 
 ## Important limits
 
