@@ -13,6 +13,7 @@ from .storage import ConversationStore
 
 MAX_BODY_BYTES = 64 * 1024
 ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
+MAX_HISTORY_MESSAGES = 20
 
 
 def _json_bytes(value: dict[str, Any]) -> bytes:
@@ -20,7 +21,7 @@ def _json_bytes(value: dict[str, Any]) -> bytes:
 
 
 class NexoraHandler(BaseHTTPRequestHandler):
-    server_version = "NEXORA-Core/0.3"
+    server_version = "NEXORA-Core/0.4"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Never log prompts, request bodies, or authorization tokens.
@@ -118,7 +119,7 @@ class NexoraHandler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         if path == "/health":
-            self._send(200, {"service": "nexora-core", "status": "ok", "version": "0.3.0",
+            self._send(200, {"service": "nexora-core", "status": "ok", "version": "0.4.0",
                              "model": self._model_state()}, self._cors_headers)
             return
         if not self._authorized():
@@ -180,8 +181,17 @@ class NexoraHandler(BaseHTTPRequestHandler):
         try:
             if conversation_id is None:
                 conversation_id = self.server.store.create(message.strip()[:60])["id"]
+            previous = self.server.store.messages(conversation_id)
+            if previous is None:
+                raise KeyError(conversation_id)
+            history = [{"role": item["role"], "content": item["content"]}
+                       for item in previous[-MAX_HISTORY_MESSAGES:]]
             self.server.store.add_message(conversation_id, "user", message.strip())
-            answer = provider.generate(message.strip())
+            history.append({"role": "user", "content": message.strip()})
+            if callable(getattr(provider, "generate_chat", None)):
+                answer = provider.generate_chat(history)
+            else:
+                answer = provider.generate(message.strip())
             self.server.store.add_message(conversation_id, "assistant", answer)
         except KeyError:
             self._send(404, {"error": {"code": "CONVERSATION_NOT_FOUND", "message": "Conversation not found."}}, self._cors_headers)
