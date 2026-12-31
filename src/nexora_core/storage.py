@@ -42,6 +42,11 @@ class ConversationStore:
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_memories_updated ON memories(updated_at DESC)")
             db.execute("""CREATE TABLE IF NOT EXISTS app_settings (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS media_workflows (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('image','video')),
+                workflow TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_media_workflows_kind ON media_workflows(kind, updated_at DESC)")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.db_path, timeout=10)
@@ -239,3 +244,42 @@ class ConversationStore:
         with self._connect() as db:
             db.execute("INSERT INTO app_settings(id, value) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET value=excluded.value", (value,))
         return self.get_settings()
+
+    def save_media_workflow(self, name: str, kind: str, workflow: dict) -> dict:
+        """Persist a user-supplied, validated ComfyUI workflow profile."""
+        clean_name = name.strip()
+        if not clean_name or len(clean_name) > 80 or kind not in ("image", "video") or not isinstance(workflow, dict):
+            raise ValueError("Perfil multimedia no válido.")
+        encoded = json.dumps(workflow, ensure_ascii=False)
+        if len(encoded.encode("utf-8")) > 2 * 1024 * 1024:
+            raise ValueError("El workflow supera el límite de 2 MB.")
+        now = self._now()
+        profile_id = str(uuid.uuid4())
+        with self._connect() as db:
+            db.execute("INSERT INTO media_workflows VALUES (?, ?, ?, ?, ?, ?)",
+                       (profile_id, clean_name, kind, encoded, now, now))
+        return {"id": profile_id, "name": clean_name, "kind": kind,
+                "workflow": workflow, "created_at": now, "updated_at": now}
+
+    def list_media_workflows(self, kind: str | None = None) -> list[dict]:
+        with self._connect() as db:
+            if kind in ("image", "video"):
+                rows = db.execute("SELECT * FROM media_workflows WHERE kind=? ORDER BY updated_at DESC", (kind,)).fetchall()
+            else:
+                rows = db.execute("SELECT * FROM media_workflows ORDER BY updated_at DESC").fetchall()
+        result = []
+        for row in rows:
+            try:
+                workflow = json.loads(row["workflow"])
+            except (TypeError, json.JSONDecodeError):
+                continue
+            result.append({"id": row["id"], "name": row["name"], "kind": row["kind"],
+                           "workflow": workflow, "created_at": row["created_at"],
+                           "updated_at": row["updated_at"]})
+        return result
+
+    def delete_media_workflow(self, profile_id: str) -> bool:
+        with self._connect() as db:
+            cursor = db.execute("DELETE FROM media_workflows WHERE id=?", (profile_id,))
+        return cursor.rowcount > 0
+
