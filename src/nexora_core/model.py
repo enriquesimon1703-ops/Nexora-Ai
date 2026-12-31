@@ -25,6 +25,7 @@ def _gpu_layers_from_env() -> int:
 class LlamaCppProvider:
     def __init__(self, model_path: str, context_size: int = 4096, gpu_layers: int | None = None) -> None:
         try:
+            import llama_cpp
             from llama_cpp import Llama
         except ImportError as exc:
             raise RuntimeError(
@@ -36,6 +37,16 @@ class LlamaCppProvider:
         selected_gpu_layers = _gpu_layers_from_env() if gpu_layers is None else gpu_layers
         if isinstance(selected_gpu_layers, bool) or not isinstance(selected_gpu_layers, int) or not -1 <= selected_gpu_layers <= 200:
             raise ValueError("gpu_layers must be an integer from -1 to 200.")
+        self.gpu_offload_supported = bool(
+            callable(getattr(llama_cpp, "llama_supports_gpu_offload", None))
+            and llama_cpp.llama_supports_gpu_offload()
+        )
+        if selected_gpu_layers != 0 and not self.gpu_offload_supported:
+            raise RuntimeError(
+                "Este paquete de llama.cpp no tiene aceleración GPU disponible. "
+                "Instala una compilación con backend Vulkan para AMD o usa 0 capas (CPU)."
+            )
+        self.context_size = context_size
         self._model = Llama(
             model_path=str(path),
             n_ctx=context_size,
