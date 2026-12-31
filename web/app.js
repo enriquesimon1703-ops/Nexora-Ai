@@ -1,0 +1,145 @@
+const $ = (id) => document.getElementById(id);
+const state = { base: "http://127.0.0.1:8765", token: "", busy: false };
+
+function setStatus(label, kind = "unknown") {
+  $("model-label").textContent = label;
+  const dot = $("status-dot");
+  dot.style.background = kind === "ready" ? "#5bd4a0" : kind === "error" ? "#e08b78" : "#d5a65a";
+  dot.style.boxShadow = kind === "ready" ? "0 0 10px #5bd4a080" : "none";
+}
+
+function showConnection() { $("connection-panel").classList.remove("hidden"); }
+function hideConnection() { $("connection-panel").classList.add("hidden"); }
+
+async function checkHealth() {
+  try {
+    const response = await fetch(state.base.replace(/\/$/, "") + "/health", { cache: "no-store" });
+    if (!response.ok) throw new Error("El servicio local no responde correctamente.");
+    const data = await response.json();
+    if (data.model?.ready) setStatus("Motor local conectado", "ready");
+    else if (data.model?.status === "error") setStatus("Error al cargar el modelo", "error");
+    else setStatus("Core activo · Falta configurar modelo", "unknown");
+  } catch {
+    setStatus("Motor local desconectado", "error");
+  }
+}
+
+function addMessage(role, text, error = false) {
+  $("welcome").classList.add("hidden");
+  $("messages").classList.remove("hidden");
+  const row = document.createElement("div");
+  row.className = "message " + role + (error ? " error" : "");
+  const avatar = document.createElement("div");
+  avatar.className = "message-avatar";
+  avatar.textContent = role === "user" ? "T" : "N";
+  const body = document.createElement("div");
+  body.className = "message-body";
+  body.textContent = text;
+  row.append(avatar, body);
+  $("messages").append(row);
+  $("chat-area").scrollTop = $("chat-area").scrollHeight;
+  return row;
+}
+
+function setBusy(value) {
+  state.busy = value;
+  $("send-button").disabled = value;
+  $("message-input").disabled = value;
+}
+
+async function sendMessage(raw) {
+  const message = raw.trim();
+  if (!message || state.busy) return;
+  if (!state.token) {
+    showConnection();
+    $("connection-message").textContent = "Introduce el token local para habilitar el chat.";
+    return;
+  }
+  addMessage("user", message);
+  $("message-input").value = "";
+  $("message-input").style.height = "auto";
+  const waiting = addMessage("assistant", "NEXORA está procesando tu mensaje…");
+  waiting.querySelector(".message-body").classList.add("typing");
+  setBusy(true);
+  try {
+    const response = await fetch(state.base.replace(/\/$/, "") + "/api/v1/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + state.token },
+      body: JSON.stringify({ message })
+    });
+    const data = await response.json();
+    waiting.remove();
+    if (!response.ok) {
+      const detail = data.error?.message || "No se pudo completar la solicitud.";
+      addMessage("assistant", detail + (data.error?.code ? "\nCódigo: " + data.error.code : ""), true);
+      if (response.status === 401 || response.status === 503) showConnection();
+    } else {
+      addMessage("assistant", data.message || "El modelo local devolvió una respuesta vacía.", false);
+    }
+  } catch {
+    waiting.remove();
+    addMessage("assistant", "No se pudo conectar con NEXORA Core. Comprueba que el servicio esté iniciado en este equipo.", true);
+    setStatus("Motor local desconectado", "error");
+  } finally {
+    setBusy(false);
+    $("message-input").focus();
+    $("chat-area").scrollTop = $("chat-area").scrollHeight;
+  }
+}
+
+$("connection-toggle").addEventListener("click", showConnection);
+$("close-panel").addEventListener("click", hideConnection);
+$("save-connection").addEventListener("click", async () => {
+  const base = $("api-url").value.trim();
+  const token = $("api-token").value.trim();
+  if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base)) {
+    $("connection-message").textContent = "Usa una dirección HTTP de localhost.";
+    return;
+  }
+  state.base = base;
+  state.token = token;
+  $("connection-message").textContent = "Comprobando conexión…";
+  await checkHealth();
+  if (!token) $("connection-message").textContent = "Servicio detectado. Falta el token para conversar.";
+  else {
+    try {
+      const response = await fetch(state.base.replace(/\/$/, "") + "/api/v1/status", {
+        headers: { "Authorization": "Bearer " + state.token }, cache: "no-store"
+      });
+      if (response.ok) {
+        $("connection-message").textContent = "Conexión autenticada correctamente.";
+        hideConnection();
+      } else $("connection-message").textContent = "No se pudo autenticar. Revisa el token local.";
+    } catch {
+      $("connection-message").textContent = "No se pudo conectar con el servicio local.";
+    }
+  }
+});
+
+$("chat-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  sendMessage($("message-input").value);
+});
+$("message-input").addEventListener("input", (event) => {
+  event.target.style.height = "auto";
+  event.target.style.height = Math.min(event.target.scrollHeight, 150) + "px";
+});
+$("message-input").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    $("chat-form").requestSubmit();
+  }
+});
+document.querySelectorAll("[data-prompt]").forEach((button) => {
+  button.addEventListener("click", () => {
+    $("message-input").value = button.dataset.prompt;
+    sendMessage(button.dataset.prompt);
+  });
+});
+$("new-chat").addEventListener("click", () => {
+  $("messages").replaceChildren();
+  $("messages").classList.add("hidden");
+  $("welcome").classList.remove("hidden");
+  $("message-input").value = "";
+});
+checkHealth();
