@@ -18,7 +18,7 @@
       <div class="side-label">ESPACIO DE TRABAJO</div>
       <div class="nav-item active"><span>◈</span> Asistente</div>
       <div class="side-label history-heading">HISTORIAL LOCAL</div><div id="conversation-list" class="conversation-list" aria-label="Conversaciones guardadas"></div>
-      <div class="nav-item muted"><span>⚙</span> Ajustes <small>Próximamente</small></div>
+      <button class="nav-item muted settings-nav" id="settings-toggle" type="button"><span>⚙</span> Ajustes</button>
       <div class="sidebar-bottom">
         <div class="privacy-card"><span class="privacy-dot"></span><div><b>Privacidad local</b><p>Tu conversación se procesa en este equipo.</p></div></div>
         <div class="profile"><div class="avatar">N</div><div><b>NEXORA AI</b><p>Local workspace</p></div><span class="profile-menu">···</span></div>
@@ -41,6 +41,19 @@
         </form>
         <div class="memory-list-heading">RECUERDOS GUARDADOS</div>
         <div id="memory-list" class="memory-list"><p class="empty-memory">Conecta NEXORA Core para ver tus recuerdos.</p></div>
+      </section>
+
+      <section class="memory-panel hidden" id="settings-panel" aria-label="Ajustes del modelo">
+        <div class="panel-heading"><div><b>Personalidad y modelo</b><p>Configura cómo responde tu modelo local. Los cambios se guardan en este equipo.</p></div><button id="close-settings" class="icon-button" aria-label="Cerrar">×</button></div>
+        <form id="settings-form" class="memory-form">
+          <label for="personality-input">Personalidad e instrucciones</label>
+          <textarea id="personality-input" rows="5" maxlength="4000"></textarea>
+          <label for="temperature-input">Temperatura: <span id="temperature-value">0.7</span></label>
+          <input id="temperature-input" type="range" min="0" max="2" step="0.1" value="0.7">
+          <label for="tokens-input">Máximo de tokens de respuesta</label>
+          <input id="tokens-input" type="number" min="16" max="8192" step="16" value="1024">
+          <div class="memory-form-bottom"><span id="settings-message">Ajustes locales del modelo.</span><button class="primary small" type="submit">Guardar ajustes</button></div>
+        </form>
       </section>
 
       <section class="connection-panel hidden" id="connection-panel">
