@@ -239,6 +239,35 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(json.loads(body)["error"]["code"], "INVALID_TEMPERATURE")
 
 
+    def test_conversation_history_respects_context_budget_and_keeps_latest_turn(self):
+        from nexora_core.server import _conversation_history
+        previous = [
+            {"role": "user", "content": "older " + ("a" * 3000)},
+            {"role": "assistant", "content": "reply " + ("b" * 3000)},
+            {"role": "user", "content": "recent question"},
+        ]
+        history = _conversation_history(
+            previous,
+            "current question",
+            {"system_prompt": "Be helpful", "context_size": 2048, "max_tokens": 256},
+            [{"content": "approved note"}],
+        )
+        self.assertEqual(history[0]["role"], "system")
+        self.assertIn("approved note", history[0]["content"])
+        self.assertEqual(history[-1], {"role": "user", "content": "current question"})
+        self.assertLessEqual(sum(len(item["content"]) for item in history[1:]), 2048 * 3)
+
+    def test_conversation_history_keeps_system_prompt_and_recent_messages(self):
+        from nexora_core.server import _conversation_history
+        history = _conversation_history(
+            [{"role": "user", "content": "hello"}],
+            "follow up",
+            {"system_prompt": "NEXORA rules", "context_size": 4096, "max_tokens": 512},
+            [],
+        )
+        self.assertEqual(history[0], {"role": "system", "content": "NEXORA rules"})
+        self.assertEqual([item["content"] for item in history[1:]], ["hello", "follow up"])
+
     def test_memory_context_is_bounded_to_recent_items_and_character_budget(self):
         memories = [
             {"content": f"memory-{index:02d}-" + ("x" * 2000)}
