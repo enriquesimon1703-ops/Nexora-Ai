@@ -123,6 +123,34 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual([item["content"] for item in messages], ["Hola", "Respuesta local"])
         self.assertEqual(self.server.store.list()[0]["title"], "Proyecto")
 
+    def test_conversation_can_be_renamed_and_deleted(self):
+        conversation = self.server.store.create("Original")
+        self.server.store.add_message(conversation["id"], "user", "Keep this private")
+        renamed = self.server.store.rename_conversation(conversation["id"], "Proyecto nuevo")
+        self.assertEqual(renamed["title"], "Proyecto nuevo")
+        self.assertEqual(self.server.store.list()[0]["title"], "Proyecto nuevo")
+        self.assertTrue(self.server.store.delete_conversation(conversation["id"]))
+        self.assertIsNone(self.server.store.messages(conversation["id"]))
+        self.assertFalse(self.server.store.delete_conversation(conversation["id"]))
+
+    def test_conversation_management_api_renames_and_deletes(self):
+        conversation = self.server.store.create("Antes")
+        conversation_id = conversation["id"]
+        status, body = self.request("POST", f"/api/v1/conversations/{conversation_id}/rename",
+            body=json.dumps({"title": "Después"}), headers=self.auth_headers())
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["conversation"]["title"], "Después")
+        status, body = self.request("POST", f"/api/v1/conversations/{conversation_id}/rename",
+            body=json.dumps({"title": "  "}), headers=self.auth_headers())
+        self.assertEqual(status, 400)
+        status, body = self.request("DELETE", f"/api/v1/conversations/{conversation_id}",
+            headers={"Authorization": "Bearer test-token-that-is-at-least-32-characters"})
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(body)["deleted"])
+        status, body = self.request("DELETE", f"/api/v1/conversations/{conversation_id}",
+            headers={"Authorization": "Bearer test-token-that-is-at-least-32-characters"})
+        self.assertEqual(status, 404)
+
     def test_explicit_memories_persist_and_can_be_deleted(self):
         saved = self.server.store.add_memory("Prefiero respuestas en español.")
         self.assertEqual(self.server.store.list_memories()[0]["id"], saved["id"])
