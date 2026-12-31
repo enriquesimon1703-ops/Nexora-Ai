@@ -27,4 +27,5 @@ The UI now includes a basic creation panel, checks local engine availability, po
 - Image and video quality depend on the workflow, checkpoint, LoRA/custom nodes, VRAM, and ComfyUI version.
 - Video generation can require substantial GPU memory and time.
 - NEXORA does not claim to train its own image/video foundation models.
+- Requests to ComfyUI do not follow HTTP redirects, preventing a local endpoint from redirecting prompts or generated-file requests to another host.
 - No remote API provider is enabled in this stage. Any future cloud provider must be opt-in, disclose data transfer and cost, and keep credentials out of the repository.
