@@ -1,11 +1,13 @@
 import json
 import os
 import threading
+import tempfile
 import unittest
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 
 from nexora_core.server import NexoraHandler
+from nexora_core.storage import ConversationStore
 
 
 class StubModel:
@@ -23,12 +25,15 @@ class CoreApiTests(unittest.TestCase):
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), NexoraHandler)
         self.server.model_provider = None
         self.server.model_error = None
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.server.store = ConversationStore(__import__('pathlib').Path(self.temp_dir.name) / 'test.sqlite3')
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.port = self.server.server_address[1]
 
     def tearDown(self):
         self.server.shutdown()
+        self.temp_dir.cleanup()
         self.server.server_close()
         self.thread.join(timeout=2)
 
@@ -80,6 +85,14 @@ class CoreApiTests(unittest.TestCase):
             body=json.dumps({"message": "hello"}), headers=self.auth_headers())
         self.assertEqual(status, 503)
         self.assertEqual(json.loads(body)["error"]["code"], "MODEL_INITIALIZATION_FAILED")
+
+    def test_conversation_storage_round_trip(self):
+        conversation = self.server.store.create("Proyecto")
+        self.server.store.add_message(conversation["id"], "user", "Hola")
+        self.server.store.add_message(conversation["id"], "assistant", "Respuesta local")
+        messages = self.server.store.messages(conversation["id"])
+        self.assertEqual([item["content"] for item in messages], ["Hola", "Respuesta local"])
+        self.assertEqual(self.server.store.list()[0]["title"], "Proyecto")
 
     def test_rejects_unapproved_origin(self):
         status, _ = self.request("GET", "/health",
