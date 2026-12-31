@@ -188,3 +188,101 @@ $("new-chat").addEventListener("click", () => {
   loadConversations();
 });
 checkHealth();
+
+
+// Memoria persistente: el usuario decide qué guardar y puede borrar cada nota.
+function showMemory() {
+  $("memory-panel").classList.remove("hidden");
+  loadMemories();
+}
+function hideMemory() { $("memory-panel").classList.add("hidden"); }
+async function loadMemories() {
+  const list = $("memory-list");
+  if (!state.token) {
+    list.replaceChildren();
+    const note = document.createElement("p");
+    note.className = "empty-memory";
+    note.textContent = "Conecta NEXORA Core para administrar tus recuerdos.";
+    list.append(note);
+    return;
+  }
+  try {
+    const response = await api("/api/v1/memories", { cache: "no-store" });
+    if (!response.ok) throw new Error("No se pudieron cargar los recuerdos.");
+    const data = await response.json();
+    list.replaceChildren();
+    if (!data.memories?.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-memory";
+      empty.textContent = "Todavía no has guardado recuerdos.";
+      list.append(empty);
+      return;
+    }
+    for (const memory of data.memories) {
+      const item = document.createElement("div");
+      item.className = "memory-item";
+      const content = document.createElement("p");
+      content.textContent = memory.content;
+      const remove = document.createElement("button");
+      remove.className = "memory-delete";
+      remove.type = "button";
+      remove.textContent = "Eliminar";
+      remove.setAttribute("aria-label", "Eliminar recuerdo");
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+        try {
+          const result = await api("/api/v1/memories/" + encodeURIComponent(memory.id), { method: "DELETE" });
+          if (!result.ok) throw new Error();
+          await loadMemories();
+        } catch {
+          remove.disabled = false;
+          $("memory-message").textContent = "No se pudo eliminar. Inténtalo de nuevo.";
+        }
+      });
+      item.append(content, remove);
+      list.append(item);
+    }
+  } catch (error) {
+    list.replaceChildren();
+    const note = document.createElement("p");
+    note.className = "empty-memory";
+    note.textContent = error.message || "Error al cargar los recuerdos.";
+    list.append(note);
+  }
+}
+$("memory-toggle").addEventListener("click", () => {
+  if ($("memory-panel").classList.contains("hidden")) showMemory();
+  else hideMemory();
+});
+$("close-memory").addEventListener("click", hideMemory);
+$("memory-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const content = $("memory-input").value.trim();
+  if (!content) {
+    $("memory-message").textContent = "Escribe algo antes de guardarlo.";
+    return;
+  }
+  if (!state.token) {
+    $("memory-message").textContent = "Primero conecta con NEXORA Core.";
+    return;
+  }
+  const save = event.submitter;
+  save.disabled = true;
+  $("memory-message").textContent = "Guardando en este equipo…";
+  try {
+    const response = await api("/api/v1/memories", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message || "No se pudo guardar.");
+    $("memory-input").value = "";
+    $("memory-message").textContent = "Recuerdo guardado localmente.";
+    await loadMemories();
+  } catch (error) {
+    $("memory-message").textContent = error.message;
+  } finally {
+    save.disabled = false;
+  }
+});
