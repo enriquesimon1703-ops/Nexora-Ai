@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import secrets
 import sys
 import threading
@@ -27,6 +28,7 @@ class DesktopBridge:
         self.core = core
         self._lock = threading.Lock()
         self.config_path = default_data_dir() / "settings.json"
+        self.models_dir = default_data_dir() / "models"
 
     def select_model(self) -> dict:
         import webview
@@ -52,6 +54,71 @@ class DesktopBridge:
                 self.core.model_provider = provider
                 self.core.model_error = None
             return {"ok": True, "name": model_path.name}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def list_models(self) -> dict:
+        """List GGUF files in the managed local models folder without exposing paths."""
+        try:
+            self.models_dir.mkdir(parents=True, exist_ok=True)
+            active = None
+            try:
+                config = json.loads(self.config_path.read_text(encoding="utf-8"))
+                active = str(Path(config.get("model_path", "")).resolve())
+            except (OSError, json.JSONDecodeError, TypeError, ValueError):
+                pass
+            models = []
+            for path in sorted(self.models_dir.iterdir(), key=lambda item: item.name.casefold()):
+                if path.is_file() and path.suffix.lower() == ".gguf":
+                    try:
+                        stat = path.stat()
+                        models.append({
+                            "name": path.name,
+                            "size_bytes": stat.st_size,
+                            "active": str(path.resolve()) == active,
+                        })
+                    except OSError:
+                        continue
+            return {"ok": True, "models": models, "folder": str(self.models_dir)}
+        except OSError as exc:
+            return {"ok": False, "error": str(exc), "models": []}
+
+    def load_library_model(self, name: str) -> dict:
+        """Load only a GGUF file directly inside the managed models folder."""
+        if not isinstance(name, str) or not name or Path(name).name != name:
+            return {"ok": False, "error": "Nombre de modelo no válido."}
+        candidate = (self.models_dir / name).resolve()
+        if candidate.parent != self.models_dir.resolve() or candidate.suffix.lower() != ".gguf":
+            return {"ok": False, "error": "Modelo fuera de la biblioteca o extensión no válida."}
+        if not candidate.is_file():
+            return {"ok": False, "error": "Ese modelo ya no está en la biblioteca."}
+        try:
+            with self._lock:
+                provider = LlamaCppProvider(str(candidate), 4096)
+                configure_provider(provider, self.core.store.get_settings())
+                self.config_path.parent.mkdir(parents=True, exist_ok=True)
+                temporary = self.config_path.with_suffix(".tmp")
+                temporary.write_text(json.dumps({"model_path": str(candidate)}), encoding="utf-8")
+                temporary.replace(self.config_path)
+                self.core.model_provider = provider
+                self.core.model_error = None
+            return {"ok": True, "name": candidate.name}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def open_models_folder(self) -> dict:
+        """Create and open the local model library folder in the system file manager."""
+        try:
+            self.models_dir.mkdir(parents=True, exist_ok=True)
+            if sys.platform == "win32":
+                os.startfile(str(self.models_dir))
+            elif sys.platform == "darwin":
+                import subprocess
+                subprocess.Popen(["open", str(self.models_dir)])
+            else:
+                import subprocess
+                subprocess.Popen(["xdg-open", str(self.models_dir)])
+            return {"ok": True, "folder": str(self.models_dir)}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
