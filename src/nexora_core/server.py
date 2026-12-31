@@ -282,7 +282,7 @@ class NexoraHandler(BaseHTTPRequestHandler):
             except Exception:
                 self._send(502, {"error": {"code": "LOCAL_MODEL_ERROR", "message": "El modelo local no pudo analizar el documento."}}, self._cors_headers)
                 return
-            self._send(200, {"answer": answer, "filename": filename, "characters_analyzed": len(extracted), "stored": False, "cloud_fallback": False}, self._cors_headers)
+            self._send(200, {"answer": answer, "filename": filename, "characters_analyzed": len(extracted), "truncated": len(extracted) >= 12_000, "stored": False, "cloud_fallback": False}, self._cors_headers)
             return
         if path != "/api/v1/chat":
             self._send(404, {"error": {"code": "NOT_FOUND", "message": "Endpoint not found."}}, self._cors_headers)
