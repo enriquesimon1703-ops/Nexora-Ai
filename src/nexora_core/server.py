@@ -207,6 +207,9 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if path == "/api/v1/media/workflows":
             self._send(200, {"workflows": self.server.store.list_media_workflows()}, self._cors_headers)
             return
+        if path == "/api/v1/media/presets":
+            self._send(200, {"presets": self.server.store.list_media_presets()}, self._cors_headers)
+            return
         media_output_prefix = "/api/v1/media/jobs/"
         if path.startswith(media_output_prefix) and "/outputs/" in path:
             job_id, _, output_index = path[len(media_output_prefix):].partition("/outputs/")
@@ -286,6 +289,17 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if not self._authorized():
             return
         path = urlparse(self.path).path
+        preset_prefix = "/api/v1/media/presets/"
+        if path.startswith(preset_prefix):
+            preset_id = path[len(preset_prefix):].strip("/")
+            if not preset_id or "/" in preset_id:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_PRESET_ID", "message": "Se requiere un ID de preset válido."}}, self._cors_headers)
+                return
+            if not self.server.store.delete_media_preset(preset_id):
+                self._send(404, {"error": {"code": "MEDIA_PRESET_NOT_FOUND", "message": "No se encontró el preset multimedia."}}, self._cors_headers)
+                return
+            self._send(200, {"deleted": True, "id": preset_id}, self._cors_headers)
+            return
         workflow_prefix = "/api/v1/media/workflows/"
         if path.startswith(workflow_prefix):
             profile_id = path[len(workflow_prefix):].strip("/")
@@ -443,6 +457,22 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 self._send(400, {"error": {"code": "INVALID_MEDIA_PROFILE", "message": str(exc)}}, self._cors_headers)
                 return
             self._send(201, {"workflow": profile}, self._cors_headers)
+            return
+        if path == "/api/v1/media/presets":
+            payload = self._read_json(max_bytes=32 * 1024)
+            if payload is None:
+                return
+            name, kind, settings = payload.get("name"), payload.get("kind"), payload.get("settings")
+            if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_PRESET_NAME", "message": "El nombre debe contener entre 1 y 80 caracteres."}}, self._cors_headers)
+                return
+            try:
+                validated = multimedia.validate_media_preset(kind, settings)
+                preset = self.server.store.save_media_preset(name, kind, validated["settings"])
+            except (multimedia.MediaEngineError, ValueError) as exc:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_PRESET", "message": str(exc)}}, self._cors_headers)
+                return
+            self._send(201, {"preset": preset}, self._cors_headers)
             return
         if path == "/api/v1/media/jobs":
             payload = self._read_json(max_bytes=2 * 1024 * 1024 + 16 * 1024)
