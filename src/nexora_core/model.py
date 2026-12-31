@@ -59,7 +59,7 @@ class LlamaCppProvider:
             callable(getattr(llama_cpp, "llama_supports_gpu_offload", None))
             and llama_cpp.llama_supports_gpu_offload()
         )
-        if selected_gpu_layers != 0 and not self.gpu_offload_supported:
+        if selected_gpu_layers not in (0, -2) and not self.gpu_offload_supported:
             raise RuntimeError(
                 "Este paquete de llama.cpp no tiene aceleración GPU disponible. "
                 "Instala una compilación con backend Vulkan para AMD o usa 0 capas (CPU)."
