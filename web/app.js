@@ -821,15 +821,16 @@ window.addEventListener("pywebviewready", () => {
           if (job.status === "completed") {
             const names = (job.outputs || []).map(item => item.filename).filter(Boolean);
             setMessage(names.length ? "Generación terminada. Archivos: " + names.join(", ") + ". Los resultados están en la carpeta de salida de ComfyUI." : "ComfyUI marcó la tarea como terminada. Revisa su historial de salida.");
+            button.disabled = false;
             return;
           }
           if (job.status === "error" || job.status === "failed") {
             setMessage("ComfyUI informó un error. Revisa el registro de esa tarea en ComfyUI.");
+            button.disabled = false;
             return;
           }
           window.setTimeout(poll, 2500);
-        } catch (error) { setMessage(error.message); }
-        finally { if (Date.now() - started > 10 * 60 * 1000) button.disabled = false; }
+        } catch (error) { setMessage(error.message); button.disabled = false; }
       };
       window.setTimeout(poll, 1500);
     } catch (error) {
