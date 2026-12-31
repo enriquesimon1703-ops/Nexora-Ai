@@ -157,11 +157,18 @@ class CoreApiTests(unittest.TestCase):
         status, body = self.request("GET", "/api/v1/settings", headers=self.auth_headers())
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)["settings"]["temperature"], 0.7)
+        class ConfigurableModel:
+            temperature = 0.7
+            max_tokens = 1024
+        provider = ConfigurableModel()
+        self.server.model_provider = provider
         updated = {"temperature": 0.4, "max_tokens": 512, "system_prompt": "Responde como un tutor paciente."}
         status, body = self.request("POST", "/api/v1/settings", body=json.dumps(updated), headers=self.auth_headers())
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)["settings"], updated)
         self.assertEqual(self.server.store.get_settings(), updated)
+        self.assertEqual(provider.temperature, 0.4)
+        self.assertEqual(provider.max_tokens, 512)
         status, body = self.request("POST", "/api/v1/settings", body=json.dumps({"temperature": 3}), headers=self.auth_headers())
         self.assertEqual(status, 400)
         self.assertEqual(json.loads(body)["error"]["code"], "INVALID_TEMPERATURE")
