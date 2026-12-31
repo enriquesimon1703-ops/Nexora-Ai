@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from nexora_core.desktop import DesktopBridge
+from nexora_core.desktop import DesktopBridge, _stop_server, _stop_local_servers
 
 
 class FakeStore:
@@ -166,6 +166,73 @@ class DesktopBridgeTests(unittest.TestCase):
         self.assertFalse(missing["ok"])
         self.assertIsNotNone(self.core.model_provider)
 
+
+
+    def test_stop_server_shuts_down_live_thread_and_closes_socket(self):
+        calls = []
+
+        class FakeServer:
+            def shutdown(self):
+                calls.append("shutdown")
+
+            def server_close(self):
+                calls.append("close")
+
+        class FakeThread:
+            def is_alive(self):
+                return True
+
+            def join(self, timeout=None):
+                calls.append(("join", timeout))
+
+        _stop_server(FakeServer(), FakeThread())
+        self.assertEqual(calls, ["shutdown", ("join", 5), "close"])
+
+    def test_stop_server_closes_socket_when_thread_already_stopped(self):
+        calls = []
+
+        class FakeServer:
+            def shutdown(self):
+                calls.append("shutdown")
+
+            def server_close(self):
+                calls.append("close")
+
+        class StoppedThread:
+            def is_alive(self):
+                return False
+
+        _stop_server(FakeServer(), StoppedThread())
+        self.assertEqual(calls, ["close"])
+
+    def test_partial_startup_cleanup_releases_both_local_servers(self):
+        calls = []
+
+        class FakeServer:
+            def __init__(self, name):
+                self.name = name
+
+            def shutdown(self):
+                calls.append(self.name + "-shutdown")
+
+            def server_close(self):
+                calls.append(self.name + "-close")
+
+        class LiveThread:
+            def is_alive(self):
+                return True
+
+            def join(self, timeout=None):
+                calls.append("joined")
+
+        _stop_local_servers(
+            FakeServer("web"), LiveThread(), FakeServer("core"), LiveThread()
+        )
+        self.assertEqual(
+            calls,
+            ["web-shutdown", "joined", "web-close",
+             "core-shutdown", "joined", "core-close"],
+        )
 
 if __name__ == "__main__":
     unittest.main()
