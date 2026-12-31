@@ -49,3 +49,13 @@
 
 
 .settings-hint{display:block;color:#8994aa;font-size:10px;line-height:1.6;margin:10px 0 4px;padding:10px 11px;border:1px solid #293247;border-radius:9px;background:#101624}.memory-form select{width:100%;background:#0c111c;border:1px solid #30374b;border-radius:8px;padding:10px;color:#e9edfa;font:inherit;font-size:11px;outline:none}.memory-form select:focus{border-color:#746bd0}
+
+
+/* Local runtime diagnostics */
+.diagnostics-card{margin:13px 0 4px;padding:12px;background:#0d1320;border:1px solid #303950;border-radius:10px}
+.diagnostics-heading{font-size:9px;font-weight:800;letter-spacing:1.4px;color:#929db5;margin-bottom:10px}
+.diagnostics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.diagnostics-grid>div{display:flex;flex-direction:column;gap:4px;min-width:0;padding:8px;background:#151c2b;border-radius:7px}
+.diagnostics-grid span{font-size:9px;color:#8793aa}
+.diagnostics-grid b{font-size:10px;color:#e0e6f4;overflow-wrap:anywhere}
+.diagnostics-card p{font-size:9px;line-height:1.5;color:#8995aa;margin:10px 1px 0}
