@@ -68,12 +68,12 @@ class DesktopBridge:
 
     def unload_model(self) -> dict:
         with self._lock:
-            self.core.model_provider = None
-            self.core.model_error = None
             try:
                 self.config_path.unlink(missing_ok=True)
             except OSError as exc:
                 return {"ok": False, "error": str(exc)}
+            self.core.model_provider = None
+            self.core.model_error = None
         return {"ok": True}
 
 
