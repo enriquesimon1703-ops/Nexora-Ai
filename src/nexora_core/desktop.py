@@ -268,6 +268,8 @@ class DesktopBridge:
             "name": name,
             "context_size": getattr(provider, "context_size", 4096),
             "gpu_layers": getattr(provider, "gpu_layers", 0),
+            "gpu_layers_requested": getattr(provider, "gpu_layers_requested", getattr(provider, "gpu_layers", 0)),
+            "gpu_layer_strategy": getattr(provider, "gpu_layer_strategy", "Configuración manual."),
             "gpu_offload_supported": bool(getattr(provider, "gpu_offload_supported", False)),
             "backend_status": "gpu_backend_available" if getattr(provider, "gpu_offload_supported", False) else "cpu_only",
             "acceleration_status": (
