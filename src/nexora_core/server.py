@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 
 from .documents import DocumentError, MAX_DOCUMENT_BYTES, extract_document_text
 from .agent import run_agent
+from . import multimedia
 from .model import configure_provider, load_model_from_env
 from .storage import ConversationStore
 
@@ -200,6 +201,19 @@ class NexoraHandler(BaseHTTPRequestHandler):
             return
         if not self._authorized():
             return
+        if path == "/api/v1/media/status":
+            self._send(200, {"media": multimedia.engine_status()}, self._cors_headers)
+            return
+        media_job_prefix = "/api/v1/media/jobs/"
+        if path.startswith(media_job_prefix):
+            job_id = path[len(media_job_prefix):].strip("/")
+            try:
+                result = multimedia.job_status(job_id)
+            except multimedia.MediaEngineError as exc:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_JOB", "message": str(exc)}}, self._cors_headers)
+                return
+            self._send(200, {"job": result}, self._cors_headers)
+            return
         if path == "/api/v1/status":
             self._send(200, {"service": "nexora-core", "status": "ok",
                              "model": self._model_state(), "cloud_fallback": False}, self._cors_headers)
@@ -377,6 +391,17 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 self._send(400, {"error": {"code": "INVALID_TITLE", "message": "Title must be text."}}, self._cors_headers)
                 return
             self._send(201, {"conversation": self.server.store.create(title)}, self._cors_headers)
+            return
+        if path == "/api/v1/media/jobs":
+            payload = self._read_json()
+            if payload is None:
+                return
+            try:
+                result = multimedia.submit_workflow(payload.get("kind"), payload.get("prompt"), payload.get("workflow"))
+            except multimedia.MediaEngineError as exc:
+                self._send(400, {"error": {"code": "MEDIA_REQUEST_REJECTED", "message": str(exc)}}, self._cors_headers)
+                return
+            self._send(202, {"job": result}, self._cors_headers)
             return
         if path == "/api/v1/documents/analyze":
             try:
