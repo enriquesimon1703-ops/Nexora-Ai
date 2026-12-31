@@ -29,8 +29,19 @@
       <header class="topbar">
         <div class="mobile-brand"><span class="brand-mark">N</span> NEXORA AI</div>
         <div class="model-chip"><span class="status-dot" id="status-dot"></span><span id="model-label">Comprobando motor local…</span></div>
-        <button class="settings-button" id="model-select" title="Seleccionar modelo GGUF">＋ <span>Elegir modelo</span></button><button class="settings-button" id="connection-toggle" title="Configurar conexión">⚙ <span>Conexión</span></button>
+        <button class="settings-button" id="memory-toggle" title="Administrar memoria">◉ <span>Memoria</span></button><button class="settings-button" id="model-select" title="Seleccionar modelo GGUF">＋ <span>Elegir modelo</span></button><button class="settings-button" id="connection-toggle" title="Configurar conexión">⚙ <span>Conexión</span></button>
       </header>
+
+      <section class="memory-panel hidden" id="memory-panel" aria-label="Memoria persistente">
+        <div class="panel-heading"><div><b>Memoria de NEXORA</b><p>Guarda notas que quieras que el modelo local tenga en cuenta en futuras conversaciones. No se guardan automáticamente.</p></div><button id="close-memory" class="icon-button" aria-label="Cerrar">×</button></div>
+        <form id="memory-form" class="memory-form">
+          <label for="memory-input">Nuevo recuerdo</label>
+          <textarea id="memory-input" rows="3" maxlength="2000" placeholder="Ej.: Prefiero explicaciones paso a paso…"></textarea>
+          <div class="memory-form-bottom"><span id="memory-message">Solo se guardará cuando pulses Guardar.</span><button class="primary small" type="submit">Guardar recuerdo</button></div>
+        </form>
+        <div class="memory-list-heading">RECUERDOS GUARDADOS</div>
+        <div id="memory-list" class="memory-list"><p class="empty-memory">Conecta NEXORA Core para ver tus recuerdos.</p></div>
+      </section>
 
       <section class="connection-panel hidden" id="connection-panel">
         <div class="panel-heading"><div><b>Conexión con el motor local</b><p>Estos datos conectan la interfaz con NEXORA Core en este equipo.</p></div><button id="close-panel" class="icon-button" aria-label="Cerrar">×</button></div>
