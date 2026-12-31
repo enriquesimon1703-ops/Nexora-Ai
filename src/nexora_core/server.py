@@ -160,7 +160,7 @@ class NexoraHandler(BaseHTTPRequestHandler):
             return {"status": "error", "ready": False, "error": error}
         return {"status": "not_configured", "ready": False}
 
-    def _read_json(self) -> dict[str, Any] | None:
+    def _read_json(self, max_bytes: int = MAX_BODY_BYTES) -> dict[str, Any] | None:
         if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
             self._send(415, {"error": {"code": "UNSUPPORTED_MEDIA_TYPE", "message": "Use application/json."}}, self._cors_headers)
             return None
@@ -168,8 +168,8 @@ class NexoraHandler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             length = -1
-        if length < 1 or length > MAX_BODY_BYTES:
-            self._send(413, {"error": {"code": "INVALID_BODY_SIZE", "message": "Request body must be between 1 byte and 64 KiB."}}, self._cors_headers)
+        if length < 1 or length > max_bytes:
+            self._send(413, {"error": {"code": "INVALID_BODY_SIZE", "message": f"Request body must be between 1 byte and {max_bytes} bytes."}}, self._cors_headers)
             return None
         try:
             payload = json.loads(self.rfile.read(length))
@@ -393,7 +393,7 @@ class NexoraHandler(BaseHTTPRequestHandler):
             self._send(201, {"conversation": self.server.store.create(title)}, self._cors_headers)
             return
         if path == "/api/v1/media/jobs":
-            payload = self._read_json()
+            payload = self._read_json(max_bytes=2 * 1024 * 1024 + 16 * 1024)
             if payload is None:
                 return
             try:
