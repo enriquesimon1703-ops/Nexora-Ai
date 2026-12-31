@@ -1,0 +1,131 @@
+"""Local ComfyUI bridge for user-supplied image and video workflows.
+
+NEXORA does not bundle generative weights. A local ComfyUI installation and
+compatible workflows are required; all network access is restricted to loopback.
+"""
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.request
+from typing import Any
+from urllib.parse import quote
+
+MAX_WORKFLOW_BYTES = 2 * 1024 * 1024
+MAX_PROMPT_CHARS = 4000
+DEFAULT_URL = "http://127.0.0.1:8188"
+
+
+class MediaEngineError(RuntimeError):
+    """A safe, user-displayable media engine error."""
+
+
+def _base_url() -> str:
+    value = os.environ.get("NEXORA_COMFYUI_URL", DEFAULT_URL).strip().rstrip("/")
+    # Deliberately disallow remote hosts, credentials, paths, query strings and HTTPS
+    # to keep this first integration local-only and avoid forwarding prompts remotely.
+    from urllib.parse import urlsplit
+    parsed = urlsplit(value)
+    if (parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
+            or parsed.username or parsed.password or parsed.path not in {"", "/"}
+            or parsed.query or parsed.fragment):
+        raise MediaEngineError("El motor multimedia debe estar en localhost (127.0.0.1:8188).")
+    return value
+
+
+def _request(path: str, payload: dict[str, Any] | None = None, timeout: int = 8) -> dict[str, Any]:
+    url = _base_url() + path
+    data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    request = urllib.request.Request(url, data=data, headers={"Accept": "application/json",
+        **({"Content-Type": "application/json"} if data is not None else {})})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            raw = response.read(MAX_WORKFLOW_BYTES + 1)
+        if len(raw) > MAX_WORKFLOW_BYTES:
+            raise MediaEngineError("La respuesta del motor multimedia supera el límite permitido.")
+        value = json.loads(raw.decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise MediaEngineError("No se pudo conectar con ComfyUI local. Comprueba que esté iniciado.") from exc
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise MediaEngineError("ComfyUI devolvió una respuesta no válida.") from exc
+    if not isinstance(value, dict):
+        raise MediaEngineError("ComfyUI devolvió un formato inesperado.")
+    return value
+
+
+def engine_status() -> dict[str, Any]:
+    try:
+        _request("/system_stats")
+        return {"available": True, "provider": "ComfyUI", "local_only": True,
+                "capabilities": ["image", "video"],
+                "note": "La disponibilidad real depende de los workflows y modelos instalados."}
+    except MediaEngineError as exc:
+        return {"available": False, "provider": "ComfyUI", "local_only": True,
+                "capabilities": ["image", "video"], "error": str(exc)}
+
+
+def _replace_prompt(value: Any, prompt: str) -> Any:
+    if isinstance(value, dict):
+        return {key: _replace_prompt(item, prompt) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_replace_prompt(item, prompt) for item in value]
+    if isinstance(value, str):
+        return value.replace("{{PROMPT}}", prompt)
+    return value
+
+
+def submit_workflow(kind: str, prompt: str, workflow: dict[str, Any]) -> dict[str, Any]:
+    """Queue a caller-provided ComfyUI API workflow with a prompt placeholder."""
+    if kind not in {"image", "video"}:
+        raise MediaEngineError("El tipo debe ser image o video.")
+    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT_CHARS:
+        raise MediaEngineError("La descripción debe contener entre 1 y 4000 caracteres.")
+    if not isinstance(workflow, dict) or not workflow:
+        raise MediaEngineError("Carga un workflow API JSON válido de ComfyUI.")
+    encoded = json.dumps(workflow, ensure_ascii=False).encode("utf-8")
+    if len(encoded) > MAX_WORKFLOW_BYTES:
+        raise MediaEngineError("El workflow supera el límite de 2 MB.")
+    if not any("{{PROMPT}}" in item for item in _walk_strings(workflow)):
+        raise MediaEngineError("El workflow debe incluir {{PROMPT}} en el campo de texto positivo.")
+    result = _request("/prompt", {"prompt": _replace_prompt(workflow, prompt.strip())}, timeout=20)
+    prompt_id = result.get("prompt_id")
+    if not isinstance(prompt_id, str) or not prompt_id or len(prompt_id) > 128:
+        raise MediaEngineError("ComfyUI no confirmó la creación de la tarea.")
+    return {"job_id": prompt_id, "kind": kind, "status": "queued",
+            "provider": "ComfyUI", "local_only": True}
+
+
+def _walk_strings(value: Any):
+    if isinstance(value, dict):
+        for item in value.values():
+            yield from _walk_strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _walk_strings(item)
+    elif isinstance(value, str):
+        yield value
+
+
+def job_status(job_id: str) -> dict[str, Any]:
+    if not isinstance(job_id, str) or not job_id or len(job_id) > 128 or any(
+            char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for char in job_id):
+        raise MediaEngineError("Identificador de tarea no válido.")
+    history = _request("/history/" + quote(job_id, safe=""))
+    item = history.get(job_id)
+    if not isinstance(item, dict):
+        return {"job_id": job_id, "status": "running", "outputs": []}
+    status = item.get("status", {})
+    status_text = status.get("status_str", "completed") if isinstance(status, dict) else "completed"
+    outputs = []
+    for node in (item.get("outputs") or {}).values():
+        if not isinstance(node, dict):
+            continue
+        for group in ("images", "gifs", "videos"):
+            for output in node.get(group, []) if isinstance(node.get(group, []), list) else []:
+                if isinstance(output, dict):
+                    outputs.append({"type": group, "filename": output.get("filename"),
+                                    "subfolder": output.get("subfolder", ""),
+                                    "type_hint": output.get("type", "output")})
+    return {"job_id": job_id, "status": "completed" if status_text == "success" else status_text,
+            "outputs": outputs[:100], "local_only": True}
