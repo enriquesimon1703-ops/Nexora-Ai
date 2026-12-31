@@ -132,6 +132,17 @@
               <textarea id="media-prompt" rows="3" maxlength="4000" placeholder="Describe la escena, el estilo y los detalles…"></textarea>
               <label for="media-workflow">Workflow API JSON de ComfyUI</label>
               <input id="media-workflow" type="file" accept=".json,application/json">
+              <div class="workflow-profile-box">
+                <label for="media-profile-name">Nombre del perfil</label>
+                <input id="media-profile-name" type="text" maxlength="80" placeholder="Ej. Imagen realista · SDXL">
+                <button id="media-profile-save" class="secondary" type="button">Guardar workflow como perfil</button>
+                <label for="media-profile-select">Perfiles guardados en este equipo</label>
+                <select id="media-profile-select"><option value="">No hay perfiles cargados</option></select>
+                <div class="workflow-profile-actions">
+                  <button id="media-profile-load" class="secondary" type="button">Cargar perfil</button>
+                  <button id="media-profile-delete" class="secondary" type="button">Eliminar perfil</button>
+                </div>
+              </div>
               <button id="media-generate" class="document-button" type="button">Enviar al motor local</button>
               <p id="media-message" class="media-message" aria-live="polite">Requiere ComfyUI local, un workflow y los modelos correspondientes.</p><div id="media-results" class="media-results" aria-live="polite"></div>
             </div>
