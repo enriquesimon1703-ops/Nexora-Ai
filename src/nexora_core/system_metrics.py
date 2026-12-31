@@ -158,7 +158,8 @@ def get_gpu_memory_info() -> dict:
             return dict(_gpu_mem_cached)
         _gpu_mem_last_check = now
         script = (
-            "$c = @('\\GPU Adapter Memory(*)\\\\Dedicated Usage', '\\GPU Adapter Memory(*)\\\\Dedicated Limit'); "
+            r"$c = @('\GPU Adapter Memory(*)\Dedicated Usage', "
+            "'\\GPU Adapter Memory(*)\\Dedicated Limit'); "
             "Get-Counter -Counter $c -MaxSamples 1 -ErrorAction Stop | "
             "Select-Object -ExpandProperty CounterSamples | "
             "Select-Object InstanceName,Path,CookedValue | ConvertTo-Json -Compress"
