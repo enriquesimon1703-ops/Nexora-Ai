@@ -78,6 +78,10 @@ class CoreApiTests(unittest.TestCase):
         payload = json.loads(body)
         self.assertEqual(payload["message"], "Local response: hello")
         self.assertFalse(payload["cloud_fallback"])
+        self.assertIn("performance", payload)
+        self.assertGreaterEqual(payload["performance"]["elapsed_seconds"], 0)
+        self.assertEqual(payload["performance"]["history_messages"], 0)
+        self.assertNotIn("tokens_per_second", payload["performance"])
 
     def test_chat_passes_recent_history_to_chat_capable_provider(self):
         class ContextModel:
@@ -107,6 +111,42 @@ class CoreApiTests(unittest.TestCase):
             {"role": "user", "content": "What is my name?"},
         ])
         self.assertEqual(json.loads(body)["message"], "I remember the earlier message.")
+
+    def test_chat_exposes_only_reported_generation_token_metrics(self):
+        class MeasuredModel:
+            last_generation_stats = {
+                "elapsed_seconds": 1.25,
+                "prompt_tokens": 120,
+                "completion_tokens": 30,
+                "tokens_per_second": 24.0,
+            }
+
+            def generate_chat(self, messages):
+                return "Measured response."
+
+        self.server.model_provider = MeasuredModel()
+        status, body = self.request("POST", "/api/v1/chat",
+            body=json.dumps({"message": "Measure this."}), headers=self.auth_headers())
+        self.assertEqual(status, 200)
+        performance = json.loads(body)["performance"]
+        self.assertEqual(performance["prompt_tokens"], 120)
+        self.assertEqual(performance["completion_tokens"], 30)
+        self.assertEqual(performance["tokens_per_second"], 24.0)
+        self.assertEqual(performance["history_messages"], 0)
+
+    def test_history_keeps_complete_older_messages_and_latest_question(self):
+        from nexora_core.server import _conversation_history
+        history = _conversation_history(
+            [{"role": "user", "content": "Earlier complete question"},
+             {"role": "assistant", "content": "Earlier complete answer"}],
+            "What happens next?",
+            {"context_size": 4096, "max_tokens": 1024,
+             "system_prompt": "Eres NEXORA, un asistente útil."},
+            [],
+        )
+        self.assertEqual(history[-1], {"role": "user", "content": "What happens next?"})
+        self.assertIn({"role": "user", "content": "Earlier complete question"}, history)
+        self.assertIn({"role": "assistant", "content": "Earlier complete answer"}, history)
 
     def test_chat_includes_only_explicitly_saved_memories_as_reference_notes(self):
         class ContextModel:
