@@ -6,7 +6,7 @@ import unittest
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 
-from nexora_core.server import NexoraHandler
+from nexora_core.server import MAX_MEMORY_CONTEXT_CHARS, MAX_MEMORY_CONTEXT_ITEMS, NexoraHandler, _memory_context
 from nexora_core.storage import ConversationStore
 
 
@@ -237,6 +237,22 @@ class CoreApiTests(unittest.TestCase):
         status, body = self.request("POST", "/api/v1/settings", body=json.dumps({"temperature": 3}), headers=self.auth_headers())
         self.assertEqual(status, 400)
         self.assertEqual(json.loads(body)["error"]["code"], "INVALID_TEMPERATURE")
+
+
+    def test_memory_context_is_bounded_to_recent_items_and_character_budget(self):
+        memories = [
+            {"content": f"memory-{index:02d}-" + ("x" * 2000)}
+            for index in range(MAX_MEMORY_CONTEXT_ITEMS + 5)
+        ]
+        context = _memory_context(memories)
+        content_only = "\n".join(line[2:] for line in context.splitlines())
+        self.assertLessEqual(len(content_only), MAX_MEMORY_CONTEXT_CHARS)
+        self.assertIn("memory-00-", context)
+        self.assertNotIn(f"memory-{MAX_MEMORY_CONTEXT_ITEMS:02d}-", context)
+
+    def test_memory_context_uses_real_line_breaks(self):
+        context = _memory_context([{"content": "first"}, {"content": "second"}])
+        self.assertEqual(context, "- first\n- second")
 
     def test_rejects_unapproved_origin(self):
         status, _ = self.request("GET", "/health",
