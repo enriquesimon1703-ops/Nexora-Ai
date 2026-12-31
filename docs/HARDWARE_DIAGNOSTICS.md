@@ -25,3 +25,10 @@ La consulta de GPU se almacena en caché durante diez segundos para reducir la c
 - El porcentaje del motor más activo puede diferir del porcentaje global mostrado por algunas herramientas del fabricante.
 - La memoria dedicada/compartida de GPU todavía no se muestra.
 - La compatibilidad real del backend Vulkan/llama.cpp debe comprobarse en el PC donde se ejecutará NEXORA.
+
+
+## Comprobación previa de RAM para modelos GGUF
+
+Antes de inicializar un GGUF, NEXORA consulta la RAM física disponible en Windows mediante la API GlobalMemoryStatusEx. Compara ese valor con una estimación conservadora: tamaño del archivo × 1,15 + 1 GiB de margen. Si la RAM disponible queda por debajo, bloquea el inicio y recomienda cerrar aplicaciones o elegir un archivo más pequeño. La estimación es una protección aproximada, no una predicción exacta: el uso real también depende del contexto, la cuantización y el runtime.
+
+La comprobación de VRAM dedicada todavía no está disponible de forma fiable para todos los controladores y fabricantes. NEXORA no interpreta la actividad del motor GPU como memoria libre ni bloquea basándose en una cifra inventada; el backend sigue siendo quien valida la asignación de capas GPU.
