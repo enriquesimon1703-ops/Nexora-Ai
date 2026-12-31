@@ -808,6 +808,7 @@ window.addEventListener("pywebviewready", () => {
       const jobId = data.job.job_id;
       setMessage("Tarea enviada a ComfyUI. ID: " + jobId + ". Consultando resultado…");
       const started = Date.now();
+      $("media-results").replaceChildren();
       const poll = async () => {
         try {
           if (Date.now() - started > 10 * 60 * 1000) {
@@ -820,7 +821,35 @@ window.addEventListener("pywebviewready", () => {
           const job = statusData.job;
           if (job.status === "completed") {
             const names = (job.outputs || []).map(item => item.filename).filter(Boolean);
-            setMessage(names.length ? "Generación terminada. Archivos: " + names.join(", ") + ". Los resultados están en la carpeta de salida de ComfyUI." : "ComfyUI marcó la tarea como terminada. Revisa su historial de salida.");
+            setMessage(names.length ? "Generación terminada. Cargando resultados…" : "ComfyUI marcó la tarea como terminada, pero no devolvió archivos para mostrar.");
+            for (let index = 0; index < (job.outputs || []).length; index++) {
+              const output = job.outputs[index];
+              const outputResponse = await api("/api/v1/media/jobs/" + encodeURIComponent(jobId) + "/outputs/" + index);
+              if (!outputResponse.ok) continue;
+              const blob = await outputResponse.blob();
+              const objectUrl = URL.createObjectURL(blob);
+              const card = document.createElement("div");
+              card.className = "media-result-card";
+              if (blob.type.startsWith("image/")) {
+                const preview = document.createElement("img");
+                preview.src = objectUrl;
+                preview.alt = output.filename || "Imagen generada";
+                card.append(preview);
+              } else if (blob.type.startsWith("video/")) {
+                const preview = document.createElement("video");
+                preview.src = objectUrl;
+                preview.controls = true;
+                preview.playsInline = true;
+                card.append(preview);
+              }
+              const download = document.createElement("a");
+              download.href = objectUrl;
+              download.download = output.filename || "nexora-media";
+              download.textContent = "Descargar " + (output.filename || "archivo generado");
+              card.append(download);
+              $("media-results").append(card);
+            }
+            setMessage("Resultados listos. Puedes verlos y descargarlos aquí.");
             button.disabled = false;
             return;
           }
