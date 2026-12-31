@@ -29,7 +29,7 @@
       <header class="topbar">
         <div class="mobile-brand"><span class="brand-mark">N</span> NEXORA AI</div>
         <div class="model-chip"><span class="status-dot" id="status-dot"></span><span id="model-label">Comprobando motor local…</span></div>
-        <button class="settings-button" id="memory-toggle" title="Administrar memoria">◉ <span>Memoria</span></button><button class="settings-button" id="model-select" title="Seleccionar modelo GGUF">＋ <span>Elegir modelo</span></button><button class="settings-button" id="connection-toggle" title="Configurar conexión">⚙ <span>Conexión</span></button>
+        <button class="settings-button" id="memory-toggle" title="Administrar memoria">◉ <span>Memoria</span></button><button class="settings-button" id="library-toggle" title="Biblioteca local de modelos">▤ <span>Biblioteca</span></button><button class="settings-button" id="model-select" title="Seleccionar modelo GGUF">＋ <span>Elegir modelo</span></button><button class="settings-button" id="connection-toggle" title="Configurar conexión">⚙ <span>Conexión</span></button>
       </header>
 
       <section class="memory-panel hidden" id="memory-panel" aria-label="Memoria persistente">
@@ -54,6 +54,12 @@
           <input id="tokens-input" type="number" min="16" max="8192" step="16" value="1024">
           <div class="memory-form-bottom"><span id="settings-message">Ajustes locales del modelo.</span><button class="primary small" type="submit">Guardar ajustes</button></div>
         </form>
+      </section>
+
+      <section class="memory-panel hidden" id="library-panel" aria-label="Biblioteca de modelos locales">
+        <div class="panel-heading"><div><b>Biblioteca de modelos GGUF</b><p>Modelos guardados en la carpeta local de NEXORA. Copia allí tus archivos .gguf y actualiza la lista.</p></div><button id="close-library" class="icon-button" aria-label="Cerrar">×</button></div>
+        <div class="library-toolbar"><span id="library-folder">Carpeta local de modelos</span><div><button id="open-library-folder" class="secondary small" type="button">Abrir carpeta</button><button id="refresh-library" class="primary small" type="button">Actualizar</button></div></div>
+        <div id="library-list" class="library-list"><p class="empty-memory">Abre la biblioteca para buscar modelos.</p></div>
       </section>
 
       <section class="connection-panel hidden" id="connection-panel">
