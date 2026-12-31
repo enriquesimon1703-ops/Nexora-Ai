@@ -101,7 +101,12 @@ class NexoraHandler(BaseHTTPRequestHandler):
         provider = getattr(self.server, "model_provider", None)
         error = getattr(self.server, "model_error", None)
         if provider is not None:
-            return {"status": "ready", "ready": True, "provider": "llama.cpp"}
+            return {
+                "status": "ready",
+                "ready": True,
+                "provider": "llama.cpp",
+                "gpu_layers": getattr(provider, "gpu_layers", 0),
+            }
         if error:
             return {"status": "error", "ready": False, "error": error}
         return {"status": "not_configured", "ready": False}
