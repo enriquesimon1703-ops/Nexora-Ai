@@ -16,6 +16,46 @@ from .storage import default_data_dir
 from .system_metrics import get_system_metrics
 
 
+
+_GIB = 1024 ** 3
+
+def _available_ram_bytes() -> int | None:
+    """Return available physical RAM on Windows, or None when unavailable."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    class MEMORYSTATUSEX(ctypes.Structure):
+        _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+    memory = MEMORYSTATUSEX()
+    memory.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    if not kernel.GlobalMemoryStatusEx(ctypes.byref(memory)):
+        return None
+    return int(memory.ullAvailPhys)
+
+def _model_ram_preflight(model_size_bytes: int, available_bytes: int | None) -> dict:
+    """Conservative guardrail, not an exact forecast of runtime memory."""
+    required = (max(0, int(model_size_bytes)) * 115 + 99) // 100 + _GIB
+    if available_bytes is None:
+        return {"ok": True, "checked": False, "estimated_required_bytes": required, "available_bytes": None}
+    if available_bytes < required:
+        message = (f"Memoria RAM insuficiente: estimación conservadora de {required / _GIB:.1f} GB; "
+                   f"disponibles {available_bytes / _GIB:.1f} GB. Cierra aplicaciones o elige un GGUF más pequeño.")
+        return {"ok": False, "checked": True, "estimated_required_bytes": required, "available_bytes": available_bytes, "error": message}
+    return {"ok": True, "checked": True, "estimated_required_bytes": required, "available_bytes": available_bytes}
+
+def _check_model_resources(model_path: Path) -> dict:
+    try:
+        size = model_path.stat().st_size
+    except OSError as exc:
+        return {"ok": False, "error": f"No se pudo consultar el tamaño del modelo: {exc}"}
+    return _model_ram_preflight(size, _available_ram_bytes())
+
+
 class QuietStaticHandler(SimpleHTTPRequestHandler):
     def log_message(self, fmt: str, *args: object) -> None:
         pass
@@ -53,6 +93,9 @@ class DesktopBridge:
         model_path = Path(selection[0]).expanduser().resolve()
         if model_path.suffix.lower() != ".gguf" or not model_path.is_file():
             return {"ok": False, "error": "Selecciona un archivo GGUF válido."}
+        resource_check = _check_model_resources(model_path)
+        if not resource_check["ok"]:
+            return resource_check
         try:
             with self._lock:
                 provider = self._create_provider(model_path)
@@ -80,6 +123,9 @@ class DesktopBridge:
         model_path = Path(selection[0]).expanduser().resolve()
         if model_path.suffix.lower() != ".gguf" or not model_path.is_file():
             return {"ok": False, "error": "Selecciona un archivo GGUF válido."}
+        resource_check = _check_model_resources(model_path)
+        if not resource_check["ok"]:
+            return resource_check
 
         with self._load_lock:
             if self._load_status.get("state") == "loading":
@@ -142,6 +188,9 @@ class DesktopBridge:
             return {"ok": False, "error": "Modelo fuera de la biblioteca o extensión no válida."}
         if not candidate.is_file():
             return {"ok": False, "error": "Ese modelo ya no está en la biblioteca."}
+        resource_check = _check_model_resources(candidate)
+        if not resource_check["ok"]:
+            return resource_check
         try:
             with self._lock:
                 provider = self._create_provider(candidate)
