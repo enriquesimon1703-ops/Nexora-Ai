@@ -429,7 +429,11 @@ $("model-select").addEventListener("click", async () => {
   label.textContent = "Seleccionando…";
   try {
     const started = await window.pywebview.api.select_model_async();
-    if (started.cancelled) return;
+    if (started.cancelled) {
+      button.disabled = false;
+      label.textContent = "Elegir modelo";
+      return;
+    }
     if (!started.ok) throw new Error(started.error || "No se pudo iniciar la carga.");
     label.textContent = "Cargando modelo…";
     setStatus("Cargando " + started.name + "…", "unknown");
