@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nexora-ai-core"
+version = "0.1.0"
+description = "Local-first service foundation for NEXORA AI"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+nexora-core = "nexora_core.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.unittest]
+start-directory = "tests"
