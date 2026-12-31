@@ -227,7 +227,7 @@ class CoreApiTests(unittest.TestCase):
             max_tokens = 1024
         provider = ConfigurableModel()
         self.server.model_provider = provider
-        updated = {"temperature": 0.4, "max_tokens": 512, "system_prompt": "Responde como un tutor paciente."}
+        updated = {"temperature": 0.4, "max_tokens": 512, "context_size": 8192, "gpu_layers": -1, "system_prompt": "Responde como un tutor paciente."}
         status, body = self.request("POST", "/api/v1/settings", body=json.dumps(updated), headers=self.auth_headers())
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)["settings"], updated)
