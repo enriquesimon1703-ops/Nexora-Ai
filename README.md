@@ -21,6 +21,7 @@ NEXORA AI is a local-first AI assistant for Windows. It combines a desktop inter
 - Conversation backup export and import using versioned JSON files.
 - Local API with bearer-token authentication, origin checks, and health/status endpoints.
 - Windows x64 installer built by GitHub Actions.
+- Early local image/video generation bridge for ComfyUI API workflows (requires separate installation and models; see multimedia guide).
 
 ## Windows installation
 
@@ -67,3 +68,7 @@ GitHub Actions runs core tests and builds the Windows installer on pushes to `ma
 ## Project status
 
 NEXORA is an application that runs compatible existing local models; it is not a foundation model trained from scratch. Model compatibility, performance, and memory requirements depend on the selected GGUF model and the computer's hardware.
+
+## Image and video generation (early integration)
+
+See [Multimedia Engine](docs/MULTIMEDIA_ENGINE.md) for the local ComfyUI bridge, workflow requirements, API endpoints, and current limitations. NEXORA does not yet bundle image/video models or a visual generation studio.
