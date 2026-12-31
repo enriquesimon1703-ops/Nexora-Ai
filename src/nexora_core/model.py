@@ -16,7 +16,7 @@ def _gpu_layers_from_env() -> int:
     try:
         layers = int(raw)
     except ValueError as exc:
-        raise ValueError("NEXORA_GPU_LAYERS must be an integer from -1 to 200.") from exc
+        raise ValueError("NEXORA_GPU_LAYERS must be an integer from -2 to 200.") from exc
     if not -2 <= layers <= 200:
         raise ValueError("NEXORA_GPU_LAYERS must be between -2 and 200.")
     return layers
