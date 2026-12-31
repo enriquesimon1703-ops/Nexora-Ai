@@ -62,6 +62,42 @@ class DesktopBridgeTests(unittest.TestCase):
         self.assertEqual(saved["model_path"], str(self.model_file.resolve()))
         self.assertIsNone(self.core.model_error)
 
+
+    def test_async_file_selection_loads_model_in_background(self):
+        with self.install_webview_mock([str(self.model_file)]):
+            with patch("nexora_core.desktop.LlamaCppProvider", FakeProvider):
+                started = self.bridge.select_model_async()
+                self.assertTrue(started["ok"])
+                self.assertEqual(started["state"], "loading")
+                deadline = time.monotonic() + 2
+                status = self.bridge.get_model_load_status()
+                while status["state"] == "loading" and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                    status = self.bridge.get_model_load_status()
+        self.assertEqual(status["state"], "ready")
+        self.assertEqual(status["name"], "test-model.gguf")
+        self.assertIsInstance(self.core.model_provider, FakeProvider)
+        saved = json.loads(self.bridge.config_path.read_text(encoding="utf-8"))
+        self.assertEqual(saved["model_path"], str(self.model_file.resolve()))
+
+    def test_async_file_selection_failure_preserves_active_provider(self):
+        original = self.core.model_provider
+        def fail_provider(*args, **kwargs):
+            raise RuntimeError("background load failed")
+        with self.install_webview_mock([str(self.model_file)]):
+            with patch("nexora_core.desktop.LlamaCppProvider", fail_provider):
+                started = self.bridge.select_model_async()
+                self.assertTrue(started["ok"])
+                deadline = time.monotonic() + 2
+                status = self.bridge.get_model_load_status()
+                while status["state"] == "loading" and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                    status = self.bridge.get_model_load_status()
+        self.assertEqual(status["state"], "error")
+        self.assertIn("background load failed", status["error"])
+        self.assertIs(self.core.model_provider, original)
+        self.assertEqual(self.core.model_error, "old error")
+
     def test_cancel_does_not_change_active_provider(self):
         original = self.core.model_provider
         with self.install_webview_mock(None):
