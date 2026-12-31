@@ -392,7 +392,7 @@ function renderModelDiagnostics(info) {
     set("diag-acceleration", "Inactiva");
     set("diag-layers", "0");
     set("diag-context", "—");
-    set("diag-memory", "No disponible");
+    set("diag-memory", info?.gpu_memory_label || "VRAM dedicada no disponible");
     set("diag-note", info?.error || "Carga un modelo GGUF para consultar el diagnóstico.");
     return;
   }
