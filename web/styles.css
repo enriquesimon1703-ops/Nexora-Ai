@@ -43,3 +43,6 @@
 .history-actions button:last-child:hover{color:#ed9b91}
 .history-actions button:disabled{opacity:.5;cursor:wait}
 @media(max-width:760px){.history-actions{opacity:1}}
+
+/* Conversation backup controls */
+#backup-export:disabled,#backup-import:disabled{opacity:.55;cursor:wait}
