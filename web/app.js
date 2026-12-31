@@ -390,28 +390,46 @@ async function refreshDesktopModel() {
 }
 
 $("model-select").addEventListener("click", async () => {
-  if (!window.pywebview?.api?.select_model) {
+  if (!window.pywebview?.api?.select_model_async) {
     addMessage("assistant", "Para seleccionar un modelo desde Windows, abre la aplicación de escritorio NEXORA AI. Esta función no está disponible en la versión abierta desde un navegador.");
     return;
   }
   const button = $("model-select");
+  const label = button.querySelector("span");
   button.disabled = true;
-  button.querySelector("span").textContent = "Cargando modelo…";
+  label.textContent = "Seleccionando…";
   try {
-    const result = await window.pywebview.api.select_model();
-    if (result.cancelled) return;
-    if (!result.ok) {
-      addMessage("assistant", "No se pudo cargar el modelo: " + (result.error || "Error desconocido."), true);
-      setStatus("Error al cargar el modelo", "error");
-      return;
-    }
-    addMessage("assistant", "Modelo local cargado correctamente: " + result.name + ". Ya puedes conversar con NEXORA.");
-    await refreshDesktopModel();
+    const started = await window.pywebview.api.select_model_async();
+    if (started.cancelled) return;
+    if (!started.ok) throw new Error(started.error || "No se pudo iniciar la carga.");
+    label.textContent = "Cargando modelo…";
+    setStatus("Cargando " + started.name + "…", "unknown");
+    const poll = async () => {
+      try {
+        const status = await window.pywebview.api.get_model_load_status();
+        if (status.state === "loading") {
+          label.textContent = "Cargando modelo…";
+          window.setTimeout(poll, 700);
+          return;
+        }
+        if (status.state === "ready") {
+          addMessage("assistant", "Modelo local cargado correctamente: " + status.name + ". Ya puedes conversar con NEXORA.");
+          await refreshDesktopModel();
+          return;
+        }
+        throw new Error(status.error || "No se pudo inicializar el modelo.");
+      } catch (error) {
+        addMessage("assistant", "No se pudo cargar el modelo: " + error.message, true);
+        setStatus("Error al cargar el modelo", "error");
+        button.disabled = false;
+        label.textContent = "Elegir modelo";
+      }
+    };
+    window.setTimeout(poll, 300);
   } catch (error) {
-    addMessage("assistant", "No se pudo abrir el selector de modelos de Windows.", true);
-  } finally {
+    addMessage("assistant", "No se pudo abrir o cargar el modelo: " + error.message, true);
     button.disabled = false;
-    button.querySelector("span").textContent = "Elegir modelo";
+    label.textContent = "Elegir modelo";
   }
 });
 $("connection-toggle").addEventListener("click", showConnection);
