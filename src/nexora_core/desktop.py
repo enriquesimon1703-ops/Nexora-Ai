@@ -211,8 +211,10 @@ def _stop_server(server, thread: threading.Thread | None) -> None:
 
 def _stop_local_servers(core, core_thread, web_server=None, web_thread=None) -> None:
     """Release both localhost listeners even when desktop startup fails midway."""
-    _stop_server(web_server, web_thread)
-    _stop_server(core, core_thread)
+    try:
+        _stop_server(web_server, web_thread)
+    finally:
+        _stop_server(core, core_thread)
 
 
 def main() -> None:
