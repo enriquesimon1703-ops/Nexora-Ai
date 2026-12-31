@@ -400,7 +400,7 @@ function renderModelDiagnostics(info) {
   const layers = Number(info.gpu_layers || 0);
   set("diag-model", info.name || "Modelo local");
   set("diag-backend", supported ? "GPU disponible" : "CPU solamente");
-  set("diag-acceleration", !supported ? "No disponible" : layers === 0 ? "No solicitada" : "Solicitada; falta verificar uso");
+  set("diag-acceleration", !supported ? "No disponible" : info.gpu_layers_requested === -2 && layers === 0 ? "Auto → CPU" : layers === 0 ? "No solicitada" : "Solicitada; falta verificar uso");
   set("diag-layers", layers === -1 ? "Todas (auto)" : String(layers));
   set("diag-context", Number(info.context_size || 0).toLocaleString("es-ES") + " tokens");
   set("diag-memory", info.gpu_memory_label || "VRAM dedicada no disponible");
@@ -416,12 +416,12 @@ async function refreshDesktopModel() {
       const metrics = await window.pywebview.api.get_system_metrics();
       const memory = metrics?.gpu_memory;
       info.gpu_memory_label = memory?.available
-        ? memory.used_gb + " / " + memory.budget_gb + " GB (presupuesto dedicado)"
+        ? memory.used_gb + " / " + memory.budget_gb + " GB · libres " + memory.available_gb + " GB"
         : "VRAM dedicada no disponible";
     }
     renderModelDiagnostics(info);
     if (info.ready) {
-      const gpu = info.gpu_layers === -1 ? "GPU: auto" : "GPU: " + (info.gpu_layers || 0) + " capas";
+      const gpu = info.gpu_layers === -1 ? "GPU: auto" : info.gpu_layers_requested === -2 && info.gpu_layers === 0 ? "GPU: auto (CPU)" : "GPU: " + (info.gpu_layers || 0) + " capas";
       setStatus("Modelo: " + info.name + " · " + gpu, "ready");
     } else {
       setStatus(info.error ? "Error al cargar el modelo" : "Core activo · Selecciona un modelo", info.error ? "error" : "unknown");
