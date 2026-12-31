@@ -15,7 +15,7 @@ function api(path, options = {}) {
     headers: { ...(options.headers || {}), Authorization: "Bearer " + state.token }
   });
 }
-window.nexoraSetDesktopToken = (token) => { state.token = token; checkHealth(); loadConversations(); };
+window.nexoraSetDesktopToken = (token) => { state.token = token; checkHealth(); loadConversations(); refreshDesktopModel(); };
 
 async function checkHealth() {
   try {
@@ -120,6 +120,15 @@ async function sendMessage(raw) {
     $("chat-area").scrollTop = $("chat-area").scrollHeight;
   }
 }
+async function refreshDesktopModel() {
+  if (!window.pywebview?.api?.get_model_info) return;
+  try {
+    const info = await window.pywebview.api.get_model_info();
+    if (info.ready) setStatus("Modelo: " + info.name, "ready");
+    else setStatus("Core activo · Selecciona un modelo", "unknown");
+  } catch { /* Desktop bridge may still be initializing. */ }
+}
+
 $("model-select").addEventListener("click", async () => {
   if (!window.pywebview?.api?.select_model) {
     addMessage("assistant", "Para seleccionar un modelo desde Windows, abre la aplicación de escritorio NEXORA AI. Esta función no está disponible en la versión abierta desde un navegador.");
@@ -137,7 +146,7 @@ $("model-select").addEventListener("click", async () => {
       return;
     }
     addMessage("assistant", "Modelo local cargado correctamente: " + result.name + ". Ya puedes conversar con NEXORA.");
-    await checkHealth();
+    await refreshDesktopModel();
   } catch (error) {
     addMessage("assistant", "No se pudo abrir el selector de modelos de Windows.", true);
   } finally {
@@ -345,3 +354,27 @@ $("settings-form").addEventListener("submit", async (event) => {
     save.disabled = false;
   }
 });
+
+
+const unloadButton = document.createElement("button");
+unloadButton.type = "button";
+unloadButton.className = "settings-button";
+unloadButton.textContent = "Descargar modelo";
+unloadButton.title = "Descargar el modelo y quitarlo del inicio automático";
+unloadButton.addEventListener("click", async () => {
+  if (!window.pywebview?.api?.unload_model) {
+    addMessage("assistant", "Descargar el modelo está disponible en la aplicación de escritorio.");
+    return;
+  }
+  unloadButton.disabled = true;
+  try {
+    const result = await window.pywebview.api.unload_model();
+    if (!result.ok) throw new Error(result.error || "No se pudo descargar el modelo.");
+    addMessage("assistant", "Modelo descargado. Para conversar, selecciona un archivo GGUF.");
+    await refreshDesktopModel();
+  } catch (error) {
+    addMessage("assistant", error.message, true);
+  } finally { unloadButton.disabled = false; }
+});
+$("model-select").insertAdjacentElement("afterend", unloadButton);
+window.addEventListener("pywebviewready", refreshDesktopModel);
