@@ -32,3 +32,10 @@ La consulta de GPU se almacena en caché durante diez segundos para reducir la c
 Antes de inicializar un GGUF, NEXORA consulta la RAM física disponible en Windows mediante la API GlobalMemoryStatusEx. Compara ese valor con una estimación conservadora: tamaño del archivo × 1,15 + 1 GiB de margen. Si la RAM disponible queda por debajo, bloquea el inicio y recomienda cerrar aplicaciones o elegir un archivo más pequeño. La estimación es una protección aproximada, no una predicción exacta: el uso real también depende del contexto, la cuantización y el runtime.
 
 La comprobación de VRAM dedicada todavía no está disponible de forma fiable para todos los controladores y fabricantes. NEXORA no interpreta la actividad del motor GPU como memoria libre ni bloquea basándose en una cifra inventada; el backend sigue siendo quien valida la asignación de capas GPU.
+
+
+## Memoria dedicada y modo GPU automático
+
+NEXORA intenta leer en Windows los contadores `GPU Adapter Memory\Dedicated Usage` y `Dedicated Limit`. El segundo es el presupuesto de memoria dedicado administrado por WDDM, no necesariamente la capacidad física total de la tarjeta. Si Windows no publica ambos contadores para el mismo adaptador, el dato queda como no disponible.
+
+El ajuste `Auto` solicita todas las capas GPU únicamente cuando el backend declara soporte y el presupuesto disponible supera el tamaño del GGUF por 1,10 más una reserva de 2 GiB. Si no puede medir VRAM o no hay margen suficiente, selecciona CPU. Es una regla conservadora de encaje aproximado, no una garantía de carga: el contexto, el formato del modelo y el runtime afectan el consumo. El offload parcial manual sigue disponible.
