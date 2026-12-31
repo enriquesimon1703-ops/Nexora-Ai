@@ -88,8 +88,7 @@ class DesktopBridge:
         def worker() -> None:
             try:
                 with self._lock:
-                    provider = LlamaCppProvider(str(model_path), 4096)
-                    configure_provider(provider, self.core.store.get_settings())
+                    provider = self._create_provider(model_path)
                     self.config_path.parent.mkdir(parents=True, exist_ok=True)
                     temporary = self.config_path.with_suffix(".tmp")
                     temporary.write_text(
@@ -202,7 +201,9 @@ class DesktopBridge:
     def get_model_info(self) -> dict:
         provider = getattr(self.core, "model_provider", None)
         if provider is None:
-            return {"ready": False, "name": None}
+            return {"ready": False, "name": None, "gpu_offload_supported": False,
+                    "gpu_layers": 0, "backend_status": "no_model",
+                    "acceleration_status": "not_active", "context_size": None}
         try:
             config = json.loads(self.config_path.read_text(encoding="utf-8"))
             name = Path(config.get("model_path", "")).name or "Modelo local"
@@ -213,7 +214,13 @@ class DesktopBridge:
             "name": name,
             "context_size": getattr(provider, "context_size", 4096),
             "gpu_layers": getattr(provider, "gpu_layers", 0),
-            "gpu_offload_supported": getattr(provider, "gpu_offload_supported", False),
+            "gpu_offload_supported": bool(getattr(provider, "gpu_offload_supported", False)),
+            "backend_status": "gpu_backend_available" if getattr(provider, "gpu_offload_supported", False) else "cpu_only",
+            "acceleration_status": (
+                "gpu_offload_requested" if getattr(provider, "gpu_layers", 0) != 0 and getattr(provider, "gpu_offload_supported", False)
+                else "backend_ready_not_requested" if getattr(provider, "gpu_offload_supported", False)
+                else "cpu_only"
+            ),
         }
 
     def unload_model(self) -> dict:
