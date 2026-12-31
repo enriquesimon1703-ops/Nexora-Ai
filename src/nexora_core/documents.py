@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import zipfile
 from pathlib import Path
 
 MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
@@ -48,6 +49,10 @@ def extract_document_text(filename: str, content: bytes) -> str:
         except ImportError as exc:
             raise DocumentError("La lectura de DOCX no está instalada. Instala NEXORA con el extra documents.") from exc
         try:
+            with zipfile.ZipFile(io.BytesIO(content)) as archive:
+                entries = archive.infolist()
+                if len(entries) > 1000 or sum(item.file_size for item in entries) > 20 * 1024 * 1024:
+                    raise DocumentError("El DOCX contiene demasiados datos descomprimidos.")
             document = Document(io.BytesIO(content))
             parts = [paragraph.text for paragraph in document.paragraphs if paragraph.text.strip()]
             for table in document.tables:
