@@ -22,6 +22,18 @@ class MediaEngineError(RuntimeError):
     """A safe, user-displayable media engine error."""
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Never allow a local ComfyUI endpoint to redirect requests elsewhere."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _open_local(request: urllib.request.Request, timeout: int):
+    opener = urllib.request.build_opener(_NoRedirectHandler())
+    return opener.open(request, timeout=timeout)
+
+
 def _base_url() -> str:
     value = os.environ.get("NEXORA_COMFYUI_URL", DEFAULT_URL).strip().rstrip("/")
     # Deliberately disallow remote hosts, credentials, paths, query strings and HTTPS
@@ -41,7 +53,7 @@ def _request(path: str, payload: dict[str, Any] | None = None, timeout: int = 8)
     request = urllib.request.Request(url, data=data, headers={"Accept": "application/json",
         **({"Content-Type": "application/json"} if data is not None else {})})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with _open_local(request, timeout=timeout) as response:
             raw = response.read(MAX_WORKFLOW_BYTES + 1)
         if len(raw) > MAX_WORKFLOW_BYTES:
             raise MediaEngineError("La respuesta del motor multimedia supera el límite permitido.")
@@ -155,7 +167,7 @@ def fetch_output(job_id: str, output_index: int) -> tuple[bytes, str, str]:
     query = urlencode({"filename": filename, "subfolder": subfolder, "type": "output"})
     request = urllib.request.Request(_base_url() + "/view?" + query, headers={"Accept": "*/*"})
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with _open_local(request, timeout=30) as response:
             raw = response.read(100 * 1024 * 1024 + 1)
             content_type = response.headers.get_content_type()
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
