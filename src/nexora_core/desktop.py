@@ -267,6 +267,8 @@ class DesktopBridge:
             "ready": True,
             "name": name,
             "context_size": getattr(provider, "context_size", 4096),
+            "cpu_threads": getattr(provider, "cpu_threads", 0),
+            "batch_size": getattr(provider, "batch_size", None),
             "gpu_layers": getattr(provider, "gpu_layers", 0),
             "gpu_layers_requested": getattr(provider, "gpu_layers_requested", getattr(provider, "gpu_layers", 0)),
             "gpu_layer_strategy": getattr(provider, "gpu_layer_strategy", "Configuración manual."),
