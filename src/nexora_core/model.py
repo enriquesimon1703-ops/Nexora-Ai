@@ -55,3 +55,13 @@ def load_model_from_env() -> tuple[ModelProvider | None, str | None]:
         return LlamaCppProvider(model_path, context_size), None
     except Exception as exc:
         return None, str(exc)
+
+
+def configure_provider(provider: ModelProvider | None, settings: dict) -> None:
+    """Apply persisted generation preferences to providers that expose them."""
+    if provider is None:
+        return
+    if hasattr(provider, "temperature"):
+        provider.temperature = float(settings.get("temperature", 0.7))
+    if hasattr(provider, "max_tokens"):
+        provider.max_tokens = int(settings.get("max_tokens", 1024))
