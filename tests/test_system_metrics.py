@@ -4,6 +4,7 @@ from unittest.mock import patch
 from nexora_core.system_metrics import (
     _cpu_percent_from_samples,
     _parse_gpu_engine_samples,
+    _parse_gpu_memory_samples,
     get_system_metrics,
 )
 
@@ -45,6 +46,22 @@ class SystemMetricsTests(unittest.TestCase):
             '"CookedValue":45.0}]'
         )
         self.assertEqual(_parse_gpu_engine_samples(payload), 100.0)
+
+    def test_gpu_memory_parser_returns_used_budget_and_free_memory(self):
+        gib = 1024 ** 3
+        payload = json.dumps([
+            {"InstanceName": "luid_0x1_phys_0", "Path": r"\GPU Adapter Memory(luid_0x1_phys_0)\Dedicated Usage", "CookedValue": 4 * gib},
+            {"InstanceName": "luid_0x1_phys_0", "Path": r"\GPU Adapter Memory(luid_0x1_phys_0)\Dedicated Limit", "CookedValue": 12 * gib},
+        ])
+        result = _parse_gpu_memory_samples(payload)
+        self.assertEqual(result["used_gb"], 4.0)
+        self.assertEqual(result["budget_gb"], 12.0)
+        self.assertEqual(result["available_gb"], 8.0)
+        self.assertEqual(result["available_bytes"], 8 * gib)
+
+    def test_gpu_memory_parser_rejects_incomplete_counters(self):
+        payload = json.dumps([{"InstanceName": "luid_0x1_phys_0", "Path": r"\GPU Adapter Memory\Dedicated Usage", "CookedValue": 4}])
+        self.assertIsNone(_parse_gpu_memory_samples(payload))
 
     def test_gpu_engine_samples_reject_unusable_data(self):
         self.assertIsNone(_parse_gpu_engine_samples("not-json"))
