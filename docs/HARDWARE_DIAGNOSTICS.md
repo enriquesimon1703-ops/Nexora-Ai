@@ -1,0 +1,27 @@
+# Diagnóstico de hardware de NEXORA AI
+
+El panel de diagnóstico de la aplicación de escritorio muestra lecturas locales del equipo. No necesita conexión a Internet ni envía estas métricas a un servicio remoto.
+
+## Qué significa cada lectura
+
+- **CPU:** porcentaje de tiempo ocupado calculado a partir de dos muestras consecutivas de los contadores de tiempo del sistema de Windows. La primera lectura aparece como «Midiendo…» porque todavía no existe una muestra anterior.
+- **RAM:** memoria física usada y memoria física total, consultadas con la API `GlobalMemoryStatusEx` de Windows.
+- **GPU · motor más activo:** consulta el contador de rendimiento `GPU Engine\Utilization Percentage` de Windows. NEXORA agrupa las instancias de procesos que pertenecen al mismo motor y muestra el motor con mayor actividad, limitado al rango 0–100 %. No es una medición de VRAM ni una suma de todos los motores de la tarjeta.
+- **No disponible:** Windows no entregó un contador utilizable. NEXORA no sustituye ese dato por una estimación.
+
+La consulta de GPU se almacena en caché durante diez segundos para reducir la carga de consultas. CPU y RAM se actualizan desde el panel aproximadamente cada 2,5 segundos.
+
+## Verificación en Windows
+
+1. Abre NEXORA AI y carga un modelo GGUF local.
+2. Abre Ajustes y localiza «Diagnóstico del motor».
+3. Compara CPU y RAM con la pestaña Rendimiento del Administrador de tareas.
+4. En Administrador de tareas > Rendimiento > GPU, observa el motor que está activo durante una respuesta del modelo.
+5. Si GPU aparece como «No disponible», revisa que Windows muestre contadores GPU Engine en el Monitor de rendimiento. La disponibilidad del contador depende del controlador y de la versión de Windows.
+
+## Límites conocidos
+
+- La lectura GPU es actividad de motor reportada por Windows; no confirma por sí sola que las capas del modelo se hayan descargado a la GPU.
+- El porcentaje del motor más activo puede diferir del porcentaje global mostrado por algunas herramientas del fabricante.
+- La memoria dedicada/compartida de GPU todavía no se muestra.
+- La compatibilidad real del backend Vulkan/llama.cpp debe comprobarse en el PC donde se ejecutará NEXORA.
