@@ -288,6 +288,10 @@ def build_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServ
     server.model_provider = provider
     server.model_error = model_error
     server.store = ConversationStore()
+    settings = server.store.get_settings()
+    if provider is not None and hasattr(provider, "temperature"):
+        provider.temperature = settings["temperature"]
+        provider.max_tokens = settings["max_tokens"]
     return server
 
 
