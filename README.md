@@ -1,37 +1,49 @@
 # NEXORA AI
 
-NEXORA AI is a local-first conversational assistant for Windows and the web.
+NEXORA AI is a local-first assistant project for Windows desktop and browser-based interfaces.
 
-## Project principles
+## Principles
 
-- **Local-first inference:** conversations are processed by a model running on the user's own machine.
-- **No silent cloud fallback:** if the local runtime or model is unavailable, the application must report that clearly.
-- **Privacy by design:** local data storage, explicit permissions, and user-controlled data export and deletion.
-- **One product, two clients:** a Windows desktop application and a browser interface connected to an authenticated local runtime.
+- **Local-first inference:** prompts and responses are processed by a model running on the user's machine.
+- **No silent cloud fallback:** if the local model is unavailable, NEXORA reports an error instead of sending data to a cloud model.
+- **Privacy by design:** the local API binds to loopback and requires a private bearer token for chat routes.
+- **Model flexibility:** the first runtime adapter supports local GGUF models through llama.cpp. Model weights are not stored in Git.
 
-## Current status
+## Current milestone
 
-This repository is a clean starting point. No model runtime, chat interface, or production features have been implemented yet.
+The Python core exposes a localhost API and can load a GGUF model through the optional `llama-cpp-python` runtime. See [Local Core API](docs/LOCAL_CORE_API.md) for setup and configuration.
 
-## Planned architecture
+The web/desktop user interface and conversation history are later milestones. This project does not claim to have trained its own foundation model; the initial product uses a compatible local model runtime.
 
-1. **Core service:** conversation orchestration, model sessions, streaming, settings, and permissions.
-2. **Local model runtime:** adapter for a locally installed, license-compatible model.
-3. **Desktop client:** Windows application and local runtime lifecycle.
-4. **Web client:** browser UI that connects securely to the local service on the same computer.
-5. **Quality and security:** automated tests, dependency review, threat modeling, and reproducible builds.
+## Quick start (Windows PowerShell)
 
-## Initial development milestones
+1. Install Python 3.11 or newer.
+2. Create a private token and keep it out of source control:
 
-- [ ] Define the supported Windows version and minimum hardware.
-- [ ] Select a local inference runtime and a model with a compatible license.
-- [ ] Implement a minimal local health-check service.
-- [ ] Build a basic chat interface with truthful loading and error states.
-- [ ] Add streaming responses and conversation persistence.
-- [ ] Package and test the Windows application.
+   ```powershell
+   $bytes = New-Object byte[] 32
+   [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+   $env:NEXORA_LOCAL_TOKEN = [Convert]::ToBase64String($bytes)
+   ```
 
-## Important
+3. Install the core and optional local runtime:
 
-A browser page cannot directly load arbitrary model files from the user's computer. Web mode will require a local service running on that same computer and an explicit, authenticated connection to it.
+   ```powershell
+   py -m pip install -e ".[local-model]"
+   ```
 
-NEXORA AI will not claim to have its own foundation model until one has actually been trained and evaluated. Early versions may use compatible open-weight models running locally.
+4. Set the full path to a GGUF model file already on your computer:
+
+   ```powershell
+   $env:NEXORA_MODEL_PATH = "C:\Models\your-model.gguf"
+   ```
+
+5. Start the service with `nexora-core`.
+
+If you omit `NEXORA_MODEL_PATH`, the service starts in diagnostics-only mode and chat remains disabled. No model is downloaded automatically.
+
+## Development
+
+Run tests with `py -m unittest discover -s tests -v`.
+
+GitHub Actions runs the standard-library test suite on pushes and pull requests.
