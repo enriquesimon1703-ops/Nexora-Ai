@@ -867,14 +867,107 @@ window.addEventListener("pywebviewready", () => {
     } catch (error) { setMessage(error.message); }
     finally { remove.disabled = false; }
   });
+  let presets = [];
+  const presetSelect = $("media-preset-select");
+  function readPresetSettings() {
+    const settings = {
+      aspect_ratio: $("media-aspect").value,
+      width: Number($("media-width").value),
+      height: Number($("media-height").value),
+      steps: Number($("media-steps").value),
+      cfg: Number($("media-cfg").value),
+      sampler: $("media-sampler").value.trim(),
+      seed: Number($("media-seed").value)
+    };
+    if ($("media-kind").value === "video") settings.frames = Number($("media-frames").value);
+    return settings;
+  }
+  function applyPresetSettings(settings) {
+    $("media-aspect").value = settings.aspect_ratio ?? "16:9";
+    $("media-width").value = settings.width ?? 1024;
+    $("media-height").value = settings.height ?? 1024;
+    $("media-steps").value = settings.steps ?? 30;
+    $("media-cfg").value = settings.cfg ?? 7;
+    $("media-sampler").value = settings.sampler ?? "euler";
+    $("media-seed").value = settings.seed ?? -1;
+    $("media-frames").value = settings.frames ?? 49;
+  }
+  async function refreshPresets() {
+    const response = await api("/api/v1/media/presets", { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message || "No se pudieron cargar los presets.");
+    presets = data.presets || [];
+    const selected = presetSelect.value;
+    presetSelect.replaceChildren();
+    const filtered = presets.filter(item => item.kind === $("media-kind").value);
+    if (!filtered.length) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "No hay presets para este tipo";
+      presetSelect.append(option);
+    } else {
+      for (const preset of filtered) {
+        const option = document.createElement("option");
+        option.value = preset.id;
+        option.textContent = preset.name;
+        presetSelect.append(option);
+      }
+      if (filtered.some(item => item.id === selected)) presetSelect.value = selected;
+    }
+  }
+  function selectedPreset() {
+    return presets.find(item => item.id === presetSelect.value) || null;
+  }
+  $("media-preset-save").addEventListener("click", async () => {
+    if (!state.token) { showConnection(); setMessage("Conecta primero NEXORA Core."); return; }
+    const name = $("media-preset-name").value.trim();
+    if (!name) { setMessage("Escribe un nombre para la configuración."); return; }
+    const save = $("media-preset-save");
+    save.disabled = true;
+    try {
+      const response = await api("/api/v1/media/presets", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, kind: $("media-kind").value, settings: readPresetSettings() })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message || "No se pudo guardar el preset.");
+      $("media-preset-name").value = data.preset.name;
+      await refreshPresets();
+      presetSelect.value = data.preset.id;
+      setMessage("Configuración guardada localmente: " + data.preset.name);
+    } catch (error) { setMessage(error.message); }
+    finally { save.disabled = false; }
+  });
+  $("media-preset-load").addEventListener("click", () => {
+    const preset = selectedPreset();
+    if (!preset) { setMessage("Selecciona un preset guardado."); return; }
+    applyPresetSettings(preset.settings);
+    $("media-preset-name").value = preset.name;
+    setMessage("Preferencias cargadas al formulario. Comprueba que tu workflow use esos parámetros.");
+  });
+  $("media-preset-delete").addEventListener("click", async () => {
+    const preset = selectedPreset();
+    if (!preset) { setMessage("Selecciona un preset para eliminar."); return; }
+    if (!window.confirm("¿Eliminar la configuración \"" + preset.name + "\" de este equipo?")) return;
+    const remove = $("media-preset-delete");
+    remove.disabled = true;
+    try {
+      const response = await api("/api/v1/media/presets/" + encodeURIComponent(preset.id), { method: "DELETE" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message || "No se pudo eliminar el preset.");
+      await refreshPresets();
+      setMessage("Preset eliminado de la biblioteca local.");
+    } catch (error) { setMessage(error.message); }
+    finally { remove.disabled = false; }
+  });
   $("media-kind").addEventListener("change", async () => {
     activeWorkflow = null;
-    try { await refreshProfiles(); } catch (error) { setMessage(error.message); }
+    try { await refreshProfiles(); await refreshPresets(); } catch (error) { setMessage(error.message); }
   });
   const panel = button.closest("details");
   panel?.addEventListener("toggle", async () => {
     if (!panel.open || !state.token) return;
-    try { await refreshProfiles(); } catch (error) { setMessage(error.message); }
+    try { await refreshProfiles(); await refreshPresets(); } catch (error) { setMessage(error.message); }
     setMessage("Comprobando motor multimedia local…");
     try {
       const response = await api("/api/v1/media/status", { cache: "no-store" });
@@ -923,6 +1016,15 @@ window.addEventListener("pywebviewready", () => {
           const statusData = await statusResponse.json();
           if (!statusResponse.ok) throw new Error(statusData.error?.message || "No se pudo consultar la tarea.");
           const job = statusData.job;
+          if (job.status === "queued") {
+            const position = Number.isInteger(job.queue_position) && job.queue_position > 0
+              ? " Posición en cola: " + job.queue_position + "."
+              : "";
+            const total = Number.isInteger(job.queue_total) ? " Tareas en cola/ejecución: " + job.queue_total + "." : "";
+            setMessage("Esperando turno en ComfyUI." + position + total);
+          } else if (job.status === "running") {
+            setMessage("ComfyUI está procesando la generación. El motor no ofrece un porcentaje fiable en esta consulta.");
+          }
           if (job.status === "completed") {
             const names = (job.outputs || []).map(item => item.filename).filter(Boolean);
             setMessage(names.length ? "Generación terminada. Cargando resultados…" : "ComfyUI marcó la tarea como terminada, pero no devolvió archivos para mostrar.");
