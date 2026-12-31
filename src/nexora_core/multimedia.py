@@ -6,11 +6,12 @@ compatible workflows are required; all network access is restricted to loopback.
 from __future__ import annotations
 
 import json
+import mimetypes
 import os
 import urllib.error
 import urllib.request
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 MAX_WORKFLOW_BYTES = 2 * 1024 * 1024
 MAX_PROMPT_CHARS = 4000
@@ -129,3 +130,43 @@ def job_status(job_id: str) -> dict[str, Any]:
                                     "type_hint": output.get("type", "output")})
     return {"job_id": job_id, "status": "completed" if status_text == "success" else status_text,
             "outputs": outputs[:100], "local_only": True}
+
+
+def fetch_output(job_id: str, output_index: int) -> tuple[bytes, str, str]:
+    """Fetch only an output already listed in this job's ComfyUI history."""
+    if not isinstance(output_index, int) or isinstance(output_index, bool) or not 0 <= output_index < 100:
+        raise MediaEngineError("Índice de archivo no válido.")
+    job = job_status(job_id)
+    outputs = job.get("outputs", [])
+    if job.get("status") != "completed" or output_index >= len(outputs):
+        raise MediaEngineError("El archivo generado todavía no está disponible.")
+    output = outputs[output_index]
+    filename = output.get("filename")
+    subfolder = output.get("subfolder", "")
+    type_hint = output.get("type_hint", "output")
+    if (not isinstance(filename, str) or not filename or filename in {".", ".."}
+            or "/" in filename or "\\" in filename or "\x00" in filename):
+        raise MediaEngineError("Nombre de archivo de salida no válido.")
+    if (not isinstance(subfolder, str) or subfolder.startswith(("/", "\\\\"))
+            or "\\" in subfolder or any(part in {".", ".."} for part in subfolder.split("/") if part)):
+        raise MediaEngineError("Carpeta de salida no válida.")
+    if type_hint != "output":
+        raise MediaEngineError("Solo se permiten archivos de salida generados.")
+    query = urlencode({"filename": filename, "subfolder": subfolder, "type": "output"})
+    request = urllib.request.Request(_base_url() + "/view?" + query, headers={"Accept": "*/*"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            raw = response.read(100 * 1024 * 1024 + 1)
+            content_type = response.headers.get_content_type()
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise MediaEngineError("No se pudo recuperar el archivo desde ComfyUI local.") from exc
+    if len(raw) > 100 * 1024 * 1024:
+        raise MediaEngineError("El archivo generado supera el límite de descarga de 100 MB.")
+    if not raw:
+        raise MediaEngineError("El archivo generado está vacío.")
+    if content_type == "application/octet-stream":
+        content_type = mimetypes.guess_type(filename)[0] or content_type
+    allowed = {"image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/webm"}
+    if content_type not in allowed:
+        raise MediaEngineError("El formato del archivo generado no está permitido para vista previa.")
+    return raw, content_type, filename
