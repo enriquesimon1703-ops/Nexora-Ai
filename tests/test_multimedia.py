@@ -23,6 +23,25 @@ class MultimediaBridgeTests(unittest.TestCase):
         self.assertEqual(multimedia._replace_prompt(source, "a landscape"),
                          {"1": {"inputs": {"text": "a landscape"}}})
 
+    def test_workflow_validation_reports_nodes_and_prompt_location(self):
+        result = multimedia.validate_workflow("image", {
+            "1": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}"}}
+        })
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["nodes"], 1)
+        self.assertEqual(result["prompt_nodes"], ["1"])
+
+    def test_workflow_validation_rejects_prompt_outside_inputs(self):
+        with self.assertRaises(multimedia.MediaEngineError):
+            multimedia.validate_workflow("image", {
+                "1": {"class_type": "CLIPTextEncode", "inputs": {"text": "fixed"},
+                      "title": "{{PROMPT}}"}
+            })
+
+    def test_workflow_validation_rejects_malformed_node(self):
+        with self.assertRaises(multimedia.MediaEngineError):
+            multimedia.validate_workflow("video", {"1": {"class_type": "SaveVideo"}})
+
     def test_submission_requires_prompt_placeholder(self):
         with patch.object(multimedia, "_request") as request:
             with self.assertRaises(multimedia.MediaEngineError):
