@@ -136,6 +136,64 @@ def _walk_strings(value: Any):
         yield value
 
 
+def _queue_position(job_id: str) -> dict[str, Any]:
+    """Return an honest queue state from ComfyUI's queue snapshot."""
+    queue = _request("/queue")
+    running = queue.get("queue_running", [])
+    pending = queue.get("queue_pending", [])
+    running = running if isinstance(running, list) else []
+    pending = pending if isinstance(pending, list) else []
+    for entry in running:
+        if isinstance(entry, list) and len(entry) > 1 and entry[1] == job_id:
+            return {"status": "running", "queue_position": 0, "queue_total": len(running) + len(pending)}
+    for index, entry in enumerate(pending):
+        if isinstance(entry, list) and len(entry) > 1 and entry[1] == job_id:
+            return {"status": "queued", "queue_position": index + 1, "queue_total": len(running) + len(pending)}
+    return {"status": "running", "queue_position": None, "queue_total": len(running) + len(pending)}
+
+
+def validate_media_preset(kind: str, settings: dict[str, Any]) -> dict[str, Any]:
+    """Validate descriptive preferences without editing workflow nodes."""
+    if kind not in {"image", "video"} or not isinstance(settings, dict):
+        raise MediaEngineError("Preset multimedia no válido.")
+    allowed = {"aspect_ratio", "width", "height", "steps", "cfg", "sampler", "seed"}
+    if kind == "video":
+        allowed.add("frames")
+    if set(settings) - allowed:
+        raise MediaEngineError("El preset contiene parámetros desconocidos.")
+    ratio = settings.get("aspect_ratio", "16:9")
+    if ratio not in {"1:1", "4:3", "3:2", "16:9", "9:16", "21:9"}:
+        raise MediaEngineError("Relación de aspecto no permitida.")
+    clean: dict[str, Any] = {"aspect_ratio": ratio}
+    for key in ("width", "height"):
+        value = settings.get(key, 1024)
+        if isinstance(value, bool) or not isinstance(value, int) or not 256 <= value <= 4096 or value % 64:
+            raise MediaEngineError(f"{key} debe ser múltiplo de 64 entre 256 y 4096.")
+        clean[key] = value
+    steps = settings.get("steps", 30)
+    if isinstance(steps, bool) or not isinstance(steps, int) or not 1 <= steps <= 150:
+        raise MediaEngineError("steps debe ser un entero entre 1 y 150.")
+    clean["steps"] = steps
+    cfg = settings.get("cfg", 7.0)
+    if isinstance(cfg, bool) or not isinstance(cfg, (int, float)) or not 0 <= cfg <= 30:
+        raise MediaEngineError("CFG debe estar entre 0 y 30.")
+    clean["cfg"] = float(cfg)
+    sampler = settings.get("sampler", "euler")
+    if not isinstance(sampler, str) or not sampler.strip() or len(sampler) > 80:
+        raise MediaEngineError("Sampler debe contener entre 1 y 80 caracteres.")
+    clean["sampler"] = sampler.strip()
+    seed = settings.get("seed", -1)
+    if isinstance(seed, bool) or not isinstance(seed, int) or not -1 <= seed <= 9007199254740991:
+        raise MediaEngineError("Seed debe ser -1 (aleatoria) o un entero no negativo.")
+    clean["seed"] = seed
+    if kind == "video":
+        frames = settings.get("frames", 49)
+        if isinstance(frames, bool) or not isinstance(frames, int) or not 1 <= frames <= 240:
+            raise MediaEngineError("La cantidad de frames debe estar entre 1 y 240.")
+        clean["frames"] = frames
+    return {"valid": True, "kind": kind, "settings": clean}
+
+
 def job_status(job_id: str) -> dict[str, Any]:
     if not isinstance(job_id, str) or not job_id or len(job_id) > 128 or any(
             char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for char in job_id):
@@ -143,7 +201,11 @@ def job_status(job_id: str) -> dict[str, Any]:
     history = _request("/history/" + quote(job_id, safe=""))
     item = history.get(job_id)
     if not isinstance(item, dict):
-        return {"job_id": job_id, "status": "running", "outputs": []}
+        try:
+            queue_state = _queue_position(job_id)
+        except MediaEngineError:
+            queue_state = {"status": "running", "queue_position": None, "queue_total": None}
+        return {"job_id": job_id, **queue_state, "outputs": [], "local_only": True}
     status = item.get("status", {})
     status_text = status.get("status_str", "completed") if isinstance(status, dict) else "completed"
     outputs = []
@@ -156,7 +218,13 @@ def job_status(job_id: str) -> dict[str, Any]:
                     outputs.append({"type": group, "filename": output.get("filename"),
                                     "subfolder": output.get("subfolder", ""),
                                     "type_hint": output.get("type", "output")})
-    return {"job_id": job_id, "status": "completed" if status_text == "success" else status_text,
+    if status_text == "success":
+        final_status = "completed"
+    elif status_text in {"error", "failed", "interrupted"}:
+        final_status = "failed"
+    else:
+        final_status = str(status_text)
+    return {"job_id": job_id, "status": final_status,
             "outputs": outputs[:100], "local_only": True}
 
 
