@@ -204,6 +204,28 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if path == "/api/v1/media/status":
             self._send(200, {"media": multimedia.engine_status()}, self._cors_headers)
             return
+        media_output_prefix = "/api/v1/media/jobs/"
+        if path.startswith(media_output_prefix) and "/outputs/" in path:
+            job_id, _, output_index = path[len(media_output_prefix):].partition("/outputs/")
+            try:
+                if not output_index.isdigit():
+                    raise multimedia.MediaEngineError("Índice de archivo no válido.")
+                raw, content_type, filename = multimedia.fetch_output(job_id, int(output_index))
+            except multimedia.MediaEngineError as exc:
+                self._send(400, {"error": {"code": "MEDIA_OUTPUT_UNAVAILABLE", "message": str(exc)}}, self._cors_headers)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + quote(filename))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'none'; sandbox")
+            for key, value in self._cors_headers.items():
+                self.send_header(key, value)
+            self.end_headers()
+            self.wfile.write(raw)
+            return
         media_job_prefix = "/api/v1/media/jobs/"
         if path.startswith(media_job_prefix):
             job_id = path[len(media_job_prefix):].strip("/")
