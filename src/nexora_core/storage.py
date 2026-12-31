@@ -47,6 +47,11 @@ class ConversationStore:
                 workflow TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_media_workflows_kind ON media_workflows(kind, updated_at DESC)")
+            db.execute("""CREATE TABLE IF NOT EXISTS media_presets (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('image','video')),
+                settings TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_media_presets_kind ON media_presets(kind, updated_at DESC)")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.db_path, timeout=10)
@@ -283,3 +288,42 @@ class ConversationStore:
             cursor = db.execute("DELETE FROM media_workflows WHERE id=?", (profile_id,))
         return cursor.rowcount > 0
 
+
+
+    def save_media_preset(self, name: str, kind: str, settings: dict) -> dict:
+        """Persist validated, descriptive generation preferences."""
+        clean_name = name.strip()
+        if not clean_name or len(clean_name) > 80 or kind not in ("image", "video") or not isinstance(settings, dict):
+            raise ValueError("Preset multimedia no válido.")
+        encoded = json.dumps(settings, ensure_ascii=False)
+        if len(encoded.encode("utf-8")) > 16 * 1024:
+            raise ValueError("El preset supera el límite de 16 KB.")
+        now = self._now()
+        preset_id = str(uuid.uuid4())
+        with self._connect() as db:
+            db.execute("INSERT INTO media_presets VALUES (?, ?, ?, ?, ?, ?)",
+                       (preset_id, clean_name, kind, encoded, now, now))
+        return {"id": preset_id, "name": clean_name, "kind": kind,
+                "settings": settings, "created_at": now, "updated_at": now}
+
+    def list_media_presets(self, kind: str | None = None) -> list[dict]:
+        with self._connect() as db:
+            if kind in ("image", "video"):
+                rows = db.execute("SELECT * FROM media_presets WHERE kind=? ORDER BY updated_at DESC", (kind,)).fetchall()
+            else:
+                rows = db.execute("SELECT * FROM media_presets ORDER BY updated_at DESC").fetchall()
+        result = []
+        for row in rows:
+            try:
+                settings = json.loads(row["settings"])
+            except (TypeError, json.JSONDecodeError):
+                continue
+            result.append({"id": row["id"], "name": row["name"], "kind": row["kind"],
+                           "settings": settings, "created_at": row["created_at"],
+                           "updated_at": row["updated_at"]})
+        return result
+
+    def delete_media_preset(self, preset_id: str) -> bool:
+        with self._connect() as db:
+            cursor = db.execute("DELETE FROM media_presets WHERE id=?", (preset_id,))
+        return cursor.rowcount > 0
