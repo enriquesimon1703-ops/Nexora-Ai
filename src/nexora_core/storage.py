@@ -216,7 +216,7 @@ class ConversationStore:
 
 
     def get_settings(self) -> dict:
-        defaults = {"temperature": 0.7, "max_tokens": 1024, "system_prompt": "Eres NEXORA, un asistente útil, claro y honesto. Responde en el idioma del usuario."}
+        defaults = {"temperature": 0.7, "max_tokens": 1024, "context_size": 4096, "gpu_layers": 0, "system_prompt": "Eres NEXORA, un asistente útil, claro y honesto. Responde en el idioma del usuario."}
         with self._connect() as db:
             row = db.execute("SELECT value FROM app_settings WHERE id=1").fetchone()
         if not row:
