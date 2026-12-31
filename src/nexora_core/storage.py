@@ -1,0 +1,81 @@
+"""SQLite persistence for local NEXORA conversations."""
+from __future__ import annotations
+
+import os
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+def default_data_dir() -> Path:
+    override = os.environ.get("NEXORA_DATA_DIR")
+    if override:
+        return Path(override).expanduser()
+    if os.name == "nt":
+        root = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local"))
+        return root / "NEXORA AI"
+    return Path.home() / ".local" / "share" / "nexora-ai"
+
+
+class ConversationStore:
+    def __init__(self, db_path: Path | None = None) -> None:
+        self.db_path = db_path or (default_data_dir() / "conversations.sqlite3")
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS conversations (
+                id TEXT PRIMARY KEY, title TEXT NOT NULL,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                conversation_id TEXT NOT NULL REFERENCES conversations(id),
+                role TEXT NOT NULL CHECK(role IN ('user','assistant')),
+                content TEXT NOT NULL, created_at TEXT NOT NULL
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, id)")
+
+    def _connect(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self.db_path, timeout=10)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        return db
+
+    @staticmethod
+    def _now() -> str:
+        return datetime.now(timezone.utc).isoformat()
+
+    def create(self, title: str = "Nuevo chat") -> dict:
+        conversation_id = str(uuid.uuid4())
+        now = self._now()
+        with self._connect() as db:
+            db.execute("INSERT INTO conversations VALUES (?, ?, ?, ?)",
+                       (conversation_id, title[:80] or "Nuevo chat", now, now))
+        return {"id": conversation_id, "title": title[:80] or "Nuevo chat",
+                "created_at": now, "updated_at": now}
+
+    def list(self) -> list[dict]:
+        with self._connect() as db:
+            rows = db.execute("SELECT c.*, (SELECT content FROM messages m WHERE m.conversation_id=c.id ORDER BY id DESC LIMIT 1) AS preview FROM conversations c ORDER BY updated_at DESC LIMIT 100").fetchall()
+        return [dict(row) for row in rows]
+
+    def add_message(self, conversation_id: str, role: str, content: str) -> None:
+        now = self._now()
+        with self._connect() as db:
+            exists = db.execute("SELECT 1 FROM conversations WHERE id=?", (conversation_id,)).fetchone()
+            if not exists:
+                raise KeyError(conversation_id)
+            db.execute("INSERT INTO messages(conversation_id, role, content, created_at) VALUES (?, ?, ?, ?)",
+                       (conversation_id, role, content, now))
+            if role == "user":
+                db.execute("UPDATE conversations SET title=CASE WHEN title='Nuevo chat' THEN ? ELSE title END, updated_at=? WHERE id=?",
+                           (content[:60], now, conversation_id))
+            else:
+                db.execute("UPDATE conversations SET updated_at=? WHERE id=?", (now, conversation_id))
+
+    def messages(self, conversation_id: str) -> list[dict] | None:
+        with self._connect() as db:
+            if not db.execute("SELECT 1 FROM conversations WHERE id=?", (conversation_id,)).fetchone():
+                return None
+            rows = db.execute("SELECT id, role, content, created_at FROM messages WHERE conversation_id=? ORDER BY id", (conversation_id,)).fetchall()
+        return [dict(row) for row in rows]
