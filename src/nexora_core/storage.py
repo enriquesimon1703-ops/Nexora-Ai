@@ -97,6 +97,29 @@ class ConversationStore:
             rows = db.execute("SELECT id, role, content, created_at FROM messages WHERE conversation_id=? ORDER BY id", (conversation_id,)).fetchall()
         return [dict(row) for row in rows]
 
+    def rename_conversation(self, conversation_id: str, title: str) -> dict | None:
+        value = title.strip()
+        if not value or len(value) > 80:
+            raise ValueError("Title must contain 1 to 80 characters.")
+        now = self._now()
+        with self._connect() as db:
+            cursor = db.execute("UPDATE conversations SET title=?, updated_at=? WHERE id=?",
+                                (value, now, conversation_id))
+            if cursor.rowcount == 0:
+                return None
+            row = db.execute("SELECT id, title, created_at, updated_at FROM conversations WHERE id=?",
+                             (conversation_id,)).fetchone()
+        return dict(row)
+
+    def delete_conversation(self, conversation_id: str) -> bool:
+        with self._connect() as db:
+            exists = db.execute("SELECT 1 FROM conversations WHERE id=?", (conversation_id,)).fetchone()
+            if not exists:
+                return False
+            db.execute("DELETE FROM messages WHERE conversation_id=?", (conversation_id,))
+            db.execute("DELETE FROM conversations WHERE id=?", (conversation_id,))
+        return True
+
     def add_memory(self, content: str) -> dict:
         """Save a memory only when explicitly submitted by the local user."""
         value = content.strip()
