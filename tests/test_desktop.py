@@ -108,6 +108,14 @@ class DesktopBridgeTests(unittest.TestCase):
         self.assertTrue(result["cancelled"])
         self.assertIs(self.core.model_provider, original)
 
+    def test_async_cancel_leaves_load_status_idle_and_provider_unchanged(self):
+        original = self.core.model_provider
+        with self.install_webview_mock(None):
+            result = self.bridge.select_model_async()
+        self.assertTrue(result["cancelled"])
+        self.assertEqual(self.bridge.get_model_load_status()["state"], "idle")
+        self.assertIs(self.core.model_provider, original)
+
     def test_failed_model_initialization_preserves_active_provider(self):
         original = self.core.model_provider
 
