@@ -323,12 +323,16 @@ async function refreshModelLibrary() {
             const started = await window.pywebview.api.start_library_model_load(model.name);
             if (!started.ok) throw new Error(started.error || "No se pudo iniciar la carga.");
             load.textContent = "Cargando…";
+            const loadStartedAt = Date.now();
             const poll = async () => {
               try {
+                if (Date.now() - loadStartedAt > 20 * 60 * 1000) {
+                  throw new Error("La carga lleva más de 20 minutos. Comprueba que el archivo GGUF sea compatible y que haya memoria suficiente; después reinicia NEXORA e inténtalo de nuevo.");
+                }
                 const status = await window.pywebview.api.get_model_load_status();
                 if (status.state === "loading") {
                   load.textContent = "Cargando…";
-                  window.setTimeout(poll, 600);
+                  window.setTimeout(poll, 1000);
                   return;
                 }
                 if (status.state === "ready") {
@@ -437,12 +441,16 @@ $("model-select").addEventListener("click", async () => {
     if (!started.ok) throw new Error(started.error || "No se pudo iniciar la carga.");
     label.textContent = "Cargando modelo…";
     setStatus("Cargando " + started.name + "…", "unknown");
+    const loadStartedAt = Date.now();
     const poll = async () => {
       try {
+        if (Date.now() - loadStartedAt > 20 * 60 * 1000) {
+          throw new Error("La carga lleva más de 20 minutos. Comprueba que el archivo GGUF sea compatible y que haya memoria suficiente; después reinicia NEXORA e inténtalo de nuevo.");
+        }
         const status = await window.pywebview.api.get_model_load_status();
         if (status.state === "loading") {
           label.textContent = "Cargando modelo…";
-          window.setTimeout(poll, 700);
+          window.setTimeout(poll, 1000);
           return;
         }
         if (status.state === "ready") {
