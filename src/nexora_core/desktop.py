@@ -28,6 +28,8 @@ class DesktopBridge:
         self._lock = threading.Lock()
         self.config_path = default_data_dir() / "settings.json"
         self.models_dir = default_data_dir() / "models"
+        self._load_lock = threading.Lock()
+        self._load_status = {"state": "idle", "name": None, "error": None}
 
     def select_model(self) -> dict:
         import webview
@@ -64,7 +66,7 @@ class DesktopBridge:
             try:
                 config = json.loads(self.config_path.read_text(encoding="utf-8"))
                 active = str(Path(config.get("model_path", "")).resolve())
-            except (OSError, json.JSONDecodeError, TypeError, ValueError):
+            except (OSError, json.JSONDecodeError, TypeError, ValueError, AttributeError):
                 pass
             models = []
             for path in sorted(self.models_dir.iterdir(), key=lambda item: item.name.casefold()):
@@ -104,6 +106,31 @@ class DesktopBridge:
             return {"ok": True, "name": candidate.name}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
+
+    def start_library_model_load(self, name: str) -> dict:
+        """Start model initialization in a background thread and return immediately."""
+        with self._load_lock:
+            if self._load_status.get("state") == "loading":
+                return {"ok": False, "error": "Ya hay un modelo cargándose."}
+            self._load_status = {"state": "loading", "name": name, "error": None}
+
+        def worker() -> None:
+            result = self.load_library_model(name)
+            with self._load_lock:
+                self._load_status = {
+                    "state": "ready" if result.get("ok") else "error",
+                    "name": result.get("name") if result.get("ok") else name,
+                    "error": result.get("error"),
+                }
+
+        thread = threading.Thread(target=worker, name="nexora-model-loader", daemon=True)
+        thread.start()
+        return {"ok": True, "state": "loading", "name": name}
+
+    def get_model_load_status(self) -> dict:
+        """Return a snapshot of the latest background model-load operation."""
+        with self._load_lock:
+            return dict(self._load_status)
 
     def open_models_folder(self) -> dict:
         """Create and open the local model library folder in the system file manager."""
