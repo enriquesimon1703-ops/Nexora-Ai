@@ -121,7 +121,7 @@ async function sendMessage(raw) {
       addMessage("assistant", detail + (data.error?.code ? "\nCódigo: " + data.error.code : ""), true);
       if (response.status === 401 || response.status === 503) showConnection();
     } else if (state.documentFile) {
-      addMessage("assistant", (data.answer || "El modelo local no devolvió un análisis.") + (data.truncated ? "\\n\\nNota: se analizaron los primeros 12,000 caracteres para ajustarse al contexto del modelo local." : ""));
+      addMessage("assistant", (data.answer || "El modelo local no devolvió un análisis.") + (data.truncated ? "\n\nNota: se analizaron los primeros 12,000 caracteres para ajustarse al contexto del modelo local." : ""));
       state.documentFile = null;
       $("document-input").value = "";
       $("document-chip").textContent = "";
