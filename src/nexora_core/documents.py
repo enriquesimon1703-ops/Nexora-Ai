@@ -6,7 +6,7 @@ import zipfile
 from pathlib import Path
 
 MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
-MAX_EXTRACTED_CHARS = 120_000
+MAX_EXTRACTED_CHARS = 12_000
 SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".docx"}
 
 
