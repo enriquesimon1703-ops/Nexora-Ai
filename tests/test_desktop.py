@@ -1,5 +1,6 @@
 import json
 import tempfile
+import time
 import types
 import unittest
 from pathlib import Path
@@ -135,6 +136,25 @@ class DesktopBridgeTests(unittest.TestCase):
         self.assertEqual(self.core.model_provider.temperature, 0.3)
         saved = json.loads(self.bridge.config_path.read_text(encoding="utf-8"))
         self.assertEqual(saved["model_path"], str(model.resolve()))
+
+    def test_background_library_load_reports_completion(self):
+        models_dir = Path(self.temp_dir.name) / "models"
+        models_dir.mkdir()
+        model = models_dir / "background.gguf"
+        model.write_bytes(b"gguf")
+        self.bridge.models_dir = models_dir
+        with patch("nexora_core.desktop.LlamaCppProvider", FakeProvider):
+            started = self.bridge.start_library_model_load(model.name)
+            self.assertTrue(started["ok"])
+            self.assertEqual(started["state"], "loading")
+            deadline = time.monotonic() + 2
+            status = self.bridge.get_model_load_status()
+            while status["state"] == "loading" and time.monotonic() < deadline:
+                time.sleep(0.01)
+                status = self.bridge.get_model_load_status()
+        self.assertEqual(status["state"], "ready")
+        self.assertEqual(status["name"], model.name)
+        self.assertIsInstance(self.core.model_provider, FakeProvider)
 
     def test_library_rejects_path_traversal_and_missing_files(self):
         models_dir = Path(self.temp_dir.name) / "models"
