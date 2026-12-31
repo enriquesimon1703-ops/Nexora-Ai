@@ -143,6 +143,29 @@
                   <button id="media-profile-delete" class="secondary" type="button">Eliminar perfil</button>
                 </div>
               </div>
+              <div class="media-preset-box">
+                <strong>Configuración reutilizable</strong>
+                <label for="media-preset-name">Nombre del preset</label>
+                <input id="media-preset-name" maxlength="80" placeholder="Ej. Retrato 1024 · calidad">
+                <div class="media-preset-grid">
+                  <label>Relación de aspecto<select id="media-aspect"><option>16:9</option><option>1:1</option><option>4:3</option><option>3:2</option><option>9:16</option><option>21:9</option></select></label>
+                  <label>Ancho<input id="media-width" type="number" min="256" max="4096" step="64" value="1024"></label>
+                  <label>Alto<input id="media-height" type="number" min="256" max="4096" step="64" value="1024"></label>
+                  <label>Steps<input id="media-steps" type="number" min="1" max="150" value="30"></label>
+                  <label>CFG<input id="media-cfg" type="number" min="0" max="30" step="0.5" value="7"></label>
+                  <label>Sampler<input id="media-sampler" maxlength="80" value="euler"></label>
+                  <label>Seed (-1 aleatoria)<input id="media-seed" type="number" min="-1" value="-1"></label>
+                  <label id="media-frames-label">Frames (vídeo)<input id="media-frames" type="number" min="1" max="240" value="49"></label>
+                </div>
+                <button id="media-preset-save" class="secondary" type="button">Guardar configuración</button>
+                <label for="media-preset-select">Presets guardados</label>
+                <select id="media-preset-select"><option value="">No hay presets cargados</option></select>
+                <div class="workflow-profile-actions">
+                  <button id="media-preset-load" class="secondary" type="button">Aplicar al formulario</button>
+                  <button id="media-preset-delete" class="secondary" type="button">Eliminar preset</button>
+                </div>
+                <p class="media-message">Estos presets guardan preferencias. Para modificar la generación real, el workflow debe tener nodos y conexiones compatibles; NEXORA no cambia nodos automáticamente.</p>
+              </div>
               <button id="media-generate" class="document-button" type="button">Enviar al motor local</button>
               <p id="media-message" class="media-message" aria-live="polite">Requiere ComfyUI local, un workflow y los modelos correspondientes.</p><div id="media-results" class="media-results" aria-live="polite"></div>
             </div>
