@@ -49,7 +49,7 @@ class NexoraHandler(BaseHTTPRequestHandler):
             return None
         return {"Access-Control-Allow-Origin": allowed, "Vary": "Origin",
                 "Access-Control-Allow-Headers": "Authorization, Content-Type",
-                "Access-Control-Allow-Methods": "GET, POST, OPTIONS"}
+                "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS"}
 
     def _safe_request(self) -> bool:
         host = self.headers.get("Host", "").split(":", 1)[0].lower()
