@@ -10,5 +10,12 @@
   "orientation": "any",
   "background_color": "#090b12",
   "theme_color": "#090b12",
-  "icons": []
+  "icons": [
+    {
+      "src": "./icons/nexora.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }
