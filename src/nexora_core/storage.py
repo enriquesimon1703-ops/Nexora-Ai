@@ -1,6 +1,7 @@
 """SQLite persistence for local NEXORA conversations and user-approved memories."""
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 import uuid
@@ -40,6 +41,7 @@ class ConversationStore:
                 created_at TEXT NOT NULL, updated_at TEXT NOT NULL
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_memories_updated ON memories(updated_at DESC)")
+            db.execute("""CREATE TABLE IF NOT EXISTS app_settings (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL)""")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.db_path, timeout=10)
@@ -118,3 +120,22 @@ class ConversationStore:
         with self._connect() as db:
             cursor = db.execute("DELETE FROM memories WHERE id=?", (memory_id,))
         return cursor.rowcount > 0
+
+
+    def get_settings(self) -> dict:
+        defaults = {"temperature": 0.7, "max_tokens": 1024, "system_prompt": "Eres NEXORA, un asistente útil, claro y honesto. Responde en el idioma del usuario."}
+        with self._connect() as db:
+            row = db.execute("SELECT value FROM app_settings WHERE id=1").fetchone()
+        if not row:
+            return defaults
+        try:
+            saved = json.loads(row["value"])
+        except (TypeError, json.JSONDecodeError):
+            return defaults
+        return {**defaults, **saved}
+
+    def save_settings(self, settings: dict) -> dict:
+        value = json.dumps(settings, ensure_ascii=False)
+        with self._connect() as db:
+            db.execute("INSERT INTO app_settings(id, value) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET value=excluded.value", (value,))
+        return self.get_settings()
