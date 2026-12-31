@@ -782,9 +782,99 @@ window.addEventListener("pywebviewready", () => {
   if (!button) return;
   const message = $("media-message");
   const setMessage = (value) => { message.textContent = value; };
+  let activeWorkflow = null;
+  let profiles = [];
+  const profileSelect = $("media-profile-select");
+  async function refreshProfiles() {
+    const response = await api("/api/v1/media/workflows", { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message || "No se pudieron cargar los perfiles.");
+    profiles = data.workflows || [];
+    const selected = profileSelect.value;
+    profileSelect.replaceChildren();
+    const filtered = profiles.filter(item => item.kind === $("media-kind").value);
+    if (!filtered.length) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "No hay perfiles para este tipo";
+      profileSelect.append(option);
+    } else {
+      for (const profile of filtered) {
+        const option = document.createElement("option");
+        option.value = profile.id;
+        option.textContent = profile.name;
+        profileSelect.append(option);
+      }
+      if (filtered.some(item => item.id === selected)) profileSelect.value = selected;
+    }
+  }
+  function selectedProfile() {
+    return profiles.find(item => item.id === profileSelect.value) || null;
+  }
+  async function readSelectedWorkflow() {
+    if (activeWorkflow) return activeWorkflow;
+    const file = $("media-workflow").files?.[0];
+    if (!file) throw new Error("Selecciona un workflow JSON o carga un perfil guardado.");
+    if (file.size > 2 * 1024 * 1024) throw new Error("El workflow supera el límite de 2 MB.");
+    const workflow = JSON.parse(await file.text());
+    if (!workflow || typeof workflow !== "object" || Array.isArray(workflow)) throw new Error("El JSON debe contener un grafo API de ComfyUI.");
+    return workflow;
+  }
+  $("media-profile-save").addEventListener("click", async () => {
+    if (!state.token) { showConnection(); setMessage("Conecta primero NEXORA Core."); return; }
+    const name = $("media-profile-name").value.trim();
+    if (!name) { setMessage("Escribe un nombre para el perfil."); return; }
+    const save = $("media-profile-save");
+    save.disabled = true;
+    try {
+      const workflow = await readSelectedWorkflow();
+      const response = await api("/api/v1/media/workflows", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, kind: $("media-kind").value, workflow })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message || "No se pudo guardar el perfil.");
+      activeWorkflow = data.workflow.workflow;
+      $("media-profile-name").value = data.workflow.name;
+      await refreshProfiles();
+      profileSelect.value = data.workflow.id;
+      setMessage("Perfil guardado localmente: " + data.workflow.name);
+    } catch (error) { setMessage(error.message || "No se pudo guardar el perfil."); }
+    finally { save.disabled = false; }
+  });
+  $("media-profile-load").addEventListener("click", () => {
+    const profile = selectedProfile();
+    if (!profile) { setMessage("Selecciona un perfil guardado."); return; }
+    activeWorkflow = profile.workflow;
+    $("media-kind").value = profile.kind;
+    $("media-profile-name").value = profile.name;
+    $("media-workflow").value = "";
+    setMessage("Perfil cargado: " + profile.name + " · " + Object.keys(profile.workflow).length + " nodos.");
+  });
+  $("media-profile-delete").addEventListener("click", async () => {
+    const profile = selectedProfile();
+    if (!profile) { setMessage("Selecciona un perfil para eliminar."); return; }
+    if (!window.confirm("¿Eliminar el perfil \"" + profile.name + "\" de este equipo?")) return;
+    const remove = $("media-profile-delete");
+    remove.disabled = true;
+    try {
+      const response = await api("/api/v1/media/workflows/" + encodeURIComponent(profile.id), { method: "DELETE" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message || "No se pudo eliminar el perfil.");
+      activeWorkflow = null;
+      await refreshProfiles();
+      setMessage("Perfil eliminado de la biblioteca local.");
+    } catch (error) { setMessage(error.message); }
+    finally { remove.disabled = false; }
+  });
+  $("media-kind").addEventListener("change", async () => {
+    activeWorkflow = null;
+    try { await refreshProfiles(); } catch (error) { setMessage(error.message); }
+  });
   const panel = button.closest("details");
   panel?.addEventListener("toggle", async () => {
     if (!panel.open || !state.token) return;
+    try { await refreshProfiles(); } catch (error) { setMessage(error.message); }
     setMessage("Comprobando motor multimedia local…");
     try {
       const response = await api("/api/v1/media/status", { cache: "no-store" });
@@ -797,6 +887,7 @@ window.addEventListener("pywebviewready", () => {
     } catch (error) { setMessage(error.message); }
   });
   $("media-workflow").addEventListener("change", () => {
+    activeWorkflow = null;
     const file = $("media-workflow").files?.[0];
     if (file && file.size > 2 * 1024 * 1024) {
       $("media-workflow").value = "";
@@ -806,13 +897,11 @@ window.addEventListener("pywebviewready", () => {
   button.addEventListener("click", async () => {
     if (!state.token) { showConnection(); setMessage("Conecta primero NEXORA Core."); return; }
     const prompt = $("media-prompt").value.trim();
-    const file = $("media-workflow").files?.[0];
-    if (!prompt || !file) { setMessage("Escribe una descripción y selecciona un workflow JSON."); return; }
-    if (file.size > 2 * 1024 * 1024) { setMessage("El workflow supera el límite de 2 MB."); return; }
+    if (!prompt) { setMessage("Escribe una descripción para la creación."); return; }
     button.disabled = true;
     setMessage("Leyendo workflow y conectando con ComfyUI local…");
     try {
-      const workflow = JSON.parse(await file.text());
+      const workflow = await readSelectedWorkflow();
       const response = await api("/api/v1/media/jobs", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ kind: $("media-kind").value, prompt, workflow })
