@@ -12,6 +12,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from .documents import DocumentError, MAX_DOCUMENT_BYTES, extract_document_text
+from .agent import run_agent
 from .model import configure_provider, load_model_from_env
 from .storage import ConversationStore
 
@@ -436,6 +437,30 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 self._send(502, {"error": {"code": "LOCAL_MODEL_ERROR", "message": "El modelo local no pudo analizar el documento."}}, self._cors_headers)
                 return
             self._send(200, {"answer": answer, "filename": filename, "characters_analyzed": len(extracted), "truncated": len(extracted) >= 12_000, "stored": False, "cloud_fallback": False}, self._cors_headers)
+            return
+        if path == "/api/v1/agent":
+            payload = self._read_json()
+            if payload is None:
+                return
+            message = payload.get("message")
+            if not isinstance(message, str) or not message.strip() or len(message.strip()) > 6000:
+                self._send(400, {"error": {"code": "INVALID_AGENT_MESSAGE", "message": "La instrucción debe contener entre 1 y 6000 caracteres."}}, self._cors_headers)
+                return
+            provider = getattr(self.server, "model_provider", None)
+            if provider is None:
+                state = self._model_state()
+                code = "MODEL_INITIALIZATION_FAILED" if state["status"] == "error" else "MODEL_NOT_CONFIGURED"
+                self._send(503, {"error": {"code": code, "message": state.get("error", "Selecciona un modelo GGUF local antes de usar el agente.")}}, self._cors_headers)
+                return
+            try:
+                result = run_agent(provider, message.strip())
+            except ValueError as exc:
+                self._send(422, {"error": {"code": "AGENT_PLAN_REJECTED", "message": str(exc)}}, self._cors_headers)
+                return
+            except Exception:
+                self._send(502, {"error": {"code": "AGENT_EXECUTION_FAILED", "message": "El agente local no pudo completar la tarea."}}, self._cors_headers)
+                return
+            self._send(200, {**result, "cloud_fallback": False}, self._cors_headers)
             return
         if path != "/api/v1/chat":
             self._send(404, {"error": {"code": "NOT_FOUND", "message": "Endpoint not found."}}, self._cors_headers)
