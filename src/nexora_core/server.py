@@ -136,52 +136,6 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if path == "/api/v1/memories":
             self._send(200, {"memories": self.server.store.list_memories()}, self._cors_headers)
             return
-        conversation_prefix = "/api/v1/conversations/"
-        if path.startswith(conversation_prefix) and path.endswith("/rename"):
-            conversation_id = path[len(conversation_prefix):-len("/rename")].strip("/")
-            if not conversation_id or "/" in conversation_id:
-                self._send(400, {"error": {"code": "INVALID_CONVERSATION_ID", "message": "A conversation ID is required."}}, self._cors_headers)
-                return
-            payload = self._read_json()
-            if payload is None:
-                return
-            title = payload.get("title")
-            if not isinstance(title, str) or not title.strip() or len(title.strip()) > 80:
-                self._send(400, {"error": {"code": "INVALID_TITLE", "message": "Title must contain 1 to 80 characters."}}, self._cors_headers)
-                return
-            try:
-                conversation = self.server.store.rename_conversation(conversation_id, title)
-            except ValueError as exc:
-                self._send(400, {"error": {"code": "INVALID_TITLE", "message": str(exc)}}, self._cors_headers)
-                return
-            if conversation is None:
-                self._send(404, {"error": {"code": "CONVERSATION_NOT_FOUND", "message": "Conversation not found."}}, self._cors_headers)
-                return
-            self._send(200, {"conversation": conversation}, self._cors_headers)
-            return
-        if path == "/api/v1/conversations/import":
-            if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
-                self._send(415, {"error": {"code": "UNSUPPORTED_MEDIA_TYPE", "message": "Usa application/json."}}, self._cors_headers)
-                return
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-            except ValueError:
-                length = -1
-            if length < 1 or length > MAX_BACKUP_BYTES:
-                self._send(413, {"error": {"code": "INVALID_BACKUP_SIZE", "message": "La copia debe pesar entre 1 byte y 10 MB."}}, self._cors_headers)
-                return
-            try:
-                backup = json.loads(self.rfile.read(length))
-            except (json.JSONDecodeError, UnicodeDecodeError):
-                self._send(400, {"error": {"code": "INVALID_BACKUP_JSON", "message": "El archivo de copia no contiene JSON válido."}}, self._cors_headers)
-                return
-            try:
-                result = self.server.store.import_conversations(backup)
-            except ValueError as exc:
-                self._send(400, {"error": {"code": "INVALID_BACKUP", "message": str(exc)}}, self._cors_headers)
-                return
-            self._send(200, {"result": result}, self._cors_headers)
-            return
         if path == "/api/v1/settings":
             self._send(200, {"settings": self.server.store.get_settings()}, self._cors_headers)
             return
@@ -252,6 +206,52 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if not self._authorized():
             return
         path = urlparse(self.path).path
+        conversation_prefix = "/api/v1/conversations/"
+        if path.startswith(conversation_prefix) and path.endswith("/rename"):
+            conversation_id = path[len(conversation_prefix):-len("/rename")].strip("/")
+            if not conversation_id or "/" in conversation_id:
+                self._send(400, {"error": {"code": "INVALID_CONVERSATION_ID", "message": "A conversation ID is required."}}, self._cors_headers)
+                return
+            payload = self._read_json()
+            if payload is None:
+                return
+            title = payload.get("title")
+            if not isinstance(title, str) or not title.strip() or len(title.strip()) > 80:
+                self._send(400, {"error": {"code": "INVALID_TITLE", "message": "Title must contain 1 to 80 characters."}}, self._cors_headers)
+                return
+            try:
+                conversation = self.server.store.rename_conversation(conversation_id, title)
+            except ValueError as exc:
+                self._send(400, {"error": {"code": "INVALID_TITLE", "message": str(exc)}}, self._cors_headers)
+                return
+            if conversation is None:
+                self._send(404, {"error": {"code": "CONVERSATION_NOT_FOUND", "message": "Conversation not found."}}, self._cors_headers)
+                return
+            self._send(200, {"conversation": conversation}, self._cors_headers)
+            return
+        if path == "/api/v1/conversations/import":
+            if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
+                self._send(415, {"error": {"code": "UNSUPPORTED_MEDIA_TYPE", "message": "Usa application/json."}}, self._cors_headers)
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                length = -1
+            if length < 1 or length > MAX_BACKUP_BYTES:
+                self._send(413, {"error": {"code": "INVALID_BACKUP_SIZE", "message": "La copia debe pesar entre 1 byte y 10 MB."}}, self._cors_headers)
+                return
+            try:
+                backup = json.loads(self.rfile.read(length))
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                self._send(400, {"error": {"code": "INVALID_BACKUP_JSON", "message": "El archivo de copia no contiene JSON válido."}}, self._cors_headers)
+                return
+            try:
+                result = self.server.store.import_conversations(backup)
+            except ValueError as exc:
+                self._send(400, {"error": {"code": "INVALID_BACKUP", "message": str(exc)}}, self._cors_headers)
+                return
+            self._send(200, {"result": result}, self._cors_headers)
+            return
         if path == "/api/v1/settings":
             payload = self._read_json()
             if payload is None:
