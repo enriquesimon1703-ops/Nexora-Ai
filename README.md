@@ -46,6 +46,10 @@ NEXORA opens its desktop window and creates a random private token for the local
 
 To run only the core service for browser development, create a private token of at least 32 characters and configure `NEXORA_LOCAL_TOKEN`, `NEXORA_ALLOWED_ORIGIN`, and optionally `NEXORA_MODEL_PATH`. See [Local Core API](docs/LOCAL_CORE_API.md).
 
+## Local model guide
+
+See [Local Model Compatibility Guide](docs/LOCAL_MODEL_GUIDE.md) for GGUF selection, approximate memory requirements, setup, troubleshooting, and current GPU-acceleration limitations.
+
 ## Local documents
 
 The chat can analyze PDF, TXT, and DOCX files with the optional document readers. Current limits are 5 MB per file, 100 pages per PDF, and 12,000 extracted text characters. Encrypted PDFs and image-only scans are not supported; OCR is not included. Document text is sent to the local model for the current request and is not stored as a document attachment in conversation history.
