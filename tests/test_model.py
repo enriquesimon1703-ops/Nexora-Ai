@@ -26,13 +26,34 @@ class GpuLayerConfigurationTests(unittest.TestCase):
 
     def test_provider_passes_gpu_layers_to_llama_cpp(self):
         llama = Mock()
-        fake_module = types.SimpleNamespace(Llama=llama)
+        fake_module = types.SimpleNamespace(
+            Llama=llama, llama_supports_gpu_offload=lambda: True
+        )
         with tempfile.NamedTemporaryFile(suffix=".gguf") as model_file:
             with patch.dict(os.environ, {"NEXORA_GPU_LAYERS": "12"}):
                 with patch.dict("sys.modules", {"llama_cpp": fake_module}):
                     provider = LlamaCppProvider(model_file.name)
         self.assertEqual(provider.gpu_layers, 12)
         self.assertEqual(llama.call_args.kwargs["n_gpu_layers"], 12)
+
+    def test_gpu_offload_is_rejected_when_backend_is_unavailable(self):
+        llama = Mock()
+        fake_module = types.SimpleNamespace(Llama=llama)
+        with tempfile.NamedTemporaryFile(suffix=".gguf") as model_file:
+            with patch.dict(os.environ, {"NEXORA_GPU_LAYERS": "24"}):
+                with patch.dict("sys.modules", {"llama_cpp": fake_module}):
+                    with self.assertRaisesRegex(RuntimeError, "backend Vulkan"):
+                        LlamaCppProvider(model_file.name)
+        llama.assert_not_called()
+
+    def test_cpu_mode_does_not_require_gpu_backend(self):
+        llama = Mock()
+        fake_module = types.SimpleNamespace(Llama=llama)
+        with tempfile.NamedTemporaryFile(suffix=".gguf") as model_file:
+            with patch.dict(os.environ, {"NEXORA_GPU_LAYERS": "0"}):
+                with patch.dict("sys.modules", {"llama_cpp": fake_module}):
+                    provider = LlamaCppProvider(model_file.name)
+        self.assertFalse(provider.gpu_offload_supported)
 
 
 if __name__ == "__main__":
