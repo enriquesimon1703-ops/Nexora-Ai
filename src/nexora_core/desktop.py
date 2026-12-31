@@ -296,6 +296,10 @@ def _load_saved_model(core) -> None:
         config = json.loads(config_path.read_text(encoding="utf-8"))
         model_path = config.get("model_path")
         if isinstance(model_path, str) and model_path:
+            saved_path = Path(model_path)
+            resource_check = _check_model_resources(saved_path)
+            if not resource_check["ok"]:
+                raise RuntimeError(resource_check["error"])
             settings = core.store.get_settings()
             provider = LlamaCppProvider(
                 model_path,
