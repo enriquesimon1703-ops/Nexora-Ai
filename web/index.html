@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#090b12">
+  <meta name="description" content="NEXORA AI — asistente local y privado.">
+  <title>NEXORA AI</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="NEXORA AI inicio">
+        <span class="brand-mark">N</span><span>NEXORA<span class="brand-light"> AI</span></span>
+      </a>
+      <button class="new-chat" id="new-chat"><span>＋</span> Nuevo chat</button>
+      <div class="side-label">ESPACIO DE TRABAJO</div>
+      <div class="nav-item active"><span>◈</span> Asistente</div>
+      <div class="nav-item muted"><span>◷</span> Historial <small>Próximamente</small></div>
+      <div class="nav-item muted"><span>⚙</span> Ajustes <small>Próximamente</small></div>
+      <div class="sidebar-bottom">
+        <div class="privacy-card"><span class="privacy-dot"></span><div><b>Privacidad local</b><p>Tu conversación se procesa en este equipo.</p></div></div>
+        <div class="profile"><div class="avatar">N</div><div><b>NEXORA AI</b><p>Local workspace</p></div><span class="profile-menu">···</span></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="mobile-brand"><span class="brand-mark">N</span> NEXORA AI</div>
+        <div class="model-chip"><span class="status-dot" id="status-dot"></span><span id="model-label">Comprobando motor local…</span></div>
+        <button class="settings-button" id="connection-toggle" title="Configurar conexión">⚙ <span>Conexión</span></button>
+      </header>
+
+      <section class="connection-panel hidden" id="connection-panel">
+        <div class="panel-heading"><div><b>Conexión con el motor local</b><p>Estos datos conectan la interfaz con NEXORA Core en este equipo.</p></div><button id="close-panel" class="icon-button" aria-label="Cerrar">×</button></div>
+        <label for="api-url">Dirección del servicio</label>
+        <input id="api-url" value="http://127.0.0.1:8765" autocomplete="url">
+        <label for="api-token">Token local</label>
+        <input id="api-token" type="password" placeholder="Pega aquí tu NEXORA_LOCAL_TOKEN" autocomplete="off">
+        <div class="panel-actions"><span id="connection-message">El token solo se conserva en esta pestaña.</span><button id="save-connection" class="primary small">Conectar</button></div>
+      </section>
+
+      <section class="chat-area" id="chat-area">
+        <div class="welcome" id="welcome">
+          <div class="hero-orb"><div class="orb-core">N</div><i></i><i></i><i></i></div>
+          <div class="eyebrow">INTELIGENCIA LOCAL · PRIVADA</div>
+          <h1>Piensa más allá.<br><span>Bienvenido a NEXORA.</span></h1>
+          <p class="welcome-copy">Tu espacio para explorar ideas, resolver problemas y crear.<br>La conversación permanece en tu dispositivo.</p>
+          <div class="suggestions">
+            <button class="suggestion" data-prompt="Ayúdame a organizar mis ideas para un nuevo proyecto."><span>✳</span><b>Organizar ideas</b><small>Convierte una idea en un plan.</small></button>
+            <button class="suggestion" data-prompt="Explícame un tema complejo de forma sencilla y con ejemplos."><span>⌘</span><b>Aprender algo nuevo</b><small>Entiende temas paso a paso.</small></button>
+            <button class="suggestion" data-prompt="Ayúdame a escribir y mejorar un texto."><span>✎</span><b>Escribir mejor</b><small>Redacta, revisa y mejora.</small></button>
+          </div>
+        </div>
+        <div class="messages hidden" id="messages" aria-live="polite"></div>
+      </section>
+
+      <footer class="composer-wrap">
+        <form class="composer" id="chat-form">
+          <textarea id="message-input" rows="1" placeholder="Escribe un mensaje a NEXORA…" aria-label="Mensaje" maxlength="12000"></textarea>
+          <div class="composer-bottom"><span><span class="lock">⌑</span> Procesamiento local · Sin envío a la nube</span><button class="send-button" id="send-button" type="submit" aria-label="Enviar mensaje">↑</button></div>
+        </form>
+        <p class="disclaimer">NEXORA puede cometer errores. Verifica la información importante.</p>
+      </footer>
+    </main>
+  </div>
+  <script src="./app.js"></script>
+</body>
+</html>
