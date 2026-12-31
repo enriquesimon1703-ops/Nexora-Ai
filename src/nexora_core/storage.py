@@ -198,6 +198,13 @@ class ConversationStore:
         memory_id = str(uuid.uuid4())
         now = self._now()
         with self._connect() as db:
+            existing = db.execute(
+                "SELECT id, content, created_at, updated_at FROM memories "
+                "WHERE content = ? COLLATE NOCASE ORDER BY updated_at DESC LIMIT 1",
+                (value,),
+            ).fetchone()
+            if existing:
+                return dict(existing)
             db.execute("INSERT INTO memories VALUES (?, ?, ?, ?)",
                        (memory_id, value, now, now))
         return {"id": memory_id, "content": value, "created_at": now, "updated_at": now}
