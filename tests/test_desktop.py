@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from nexora_core.desktop import DesktopBridge, _stop_server, _stop_local_servers
+from nexora_core.desktop import (DesktopBridge, _stop_server, _stop_local_servers, _model_ram_preflight)
 
 
 class FakeStore:
@@ -51,6 +51,32 @@ class DesktopBridgeTests(unittest.TestCase):
             OPEN_DIALOG=1,
         )
         return patch.dict("sys.modules", {"webview": module})
+
+    def test_ram_preflight_blocks_when_estimate_exceeds_available_memory(self):
+        result = _model_ram_preflight(8 * 1024 ** 3, 5 * 1024 ** 3)
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["checked"])
+        self.assertIn("RAM insuficiente", result["error"])
+
+    def test_ram_preflight_allows_load_when_memory_is_sufficient(self):
+        result = _model_ram_preflight(2 * 1024 ** 3, 8 * 1024 ** 3)
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["checked"])
+
+    def test_ram_preflight_does_not_guess_when_measurement_is_unavailable(self):
+        result = _model_ram_preflight(2 * 1024 ** 3, None)
+        self.assertTrue(result["ok"])
+        self.assertFalse(result["checked"])
+
+    def test_async_file_load_is_blocked_when_ram_is_insufficient(self):
+        original = self.core.model_provider
+        with self.install_webview_mock([str(self.model_file)]):
+            with patch("nexora_core.desktop._available_ram_bytes", return_value=1):
+                result = self.bridge.select_model_async()
+        self.assertFalse(result["ok"])
+        self.assertIn("RAM insuficiente", result["error"])
+        self.assertEqual(self.bridge.get_model_load_status()["state"], "idle")
+        self.assertIs(self.core.model_provider, original)
 
     def test_select_model_persists_and_activates_provider(self):
         with self.install_webview_mock([str(self.model_file)]):
