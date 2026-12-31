@@ -380,15 +380,41 @@ $("open-library-folder").addEventListener("click", async () => {
 });
 window.addEventListener("pywebviewready", refreshModelLibrary);
 
+function renderModelDiagnostics(info) {
+  const set = (id, value) => { const node = $(id); if (node) node.textContent = value; };
+  if (!info?.ready) {
+    set("diag-model", info?.error ? "Error de carga" : "Sin modelo");
+    set("diag-backend", "No disponible");
+    set("diag-acceleration", "Inactiva");
+    set("diag-layers", "0");
+    set("diag-context", "—");
+    set("diag-memory", "No disponible");
+    set("diag-note", info?.error || "Carga un modelo GGUF para consultar el diagnóstico.");
+    return;
+  }
+  const supported = Boolean(info.gpu_offload_supported);
+  const layers = Number(info.gpu_layers || 0);
+  set("diag-model", info.name || "Modelo local");
+  set("diag-backend", supported ? "GPU disponible" : "CPU solamente");
+  set("diag-acceleration", !supported ? "No disponible" : layers === 0 ? "No solicitada" : "Solicitada; falta verificar uso");
+  set("diag-layers", layers === -1 ? "Todas (auto)" : String(layers));
+  set("diag-context", Number(info.context_size || 0).toLocaleString("es-ES") + " tokens");
+  set("diag-memory", "No disponible");
+  set("diag-note", supported
+    ? "El backend admite offload. Confirma el uso real en el Administrador de tareas de Windows durante una respuesta."
+    : "El runtime actual no informa soporte de offload GPU. NEXORA está en modo CPU; no se atribuye uso de GPU.");
+}
 async function refreshDesktopModel() {
   if (!window.pywebview?.api?.get_model_info) return;
   try {
     const info = await window.pywebview.api.get_model_info();
+    renderModelDiagnostics(info);
     if (info.ready) {
       const gpu = info.gpu_layers === -1 ? "GPU: auto" : "GPU: " + (info.gpu_layers || 0) + " capas";
       setStatus("Modelo: " + info.name + " · " + gpu, "ready");
+    } else {
+      setStatus(info.error ? "Error al cargar el modelo" : "Core activo · Selecciona un modelo", info.error ? "error" : "unknown");
     }
-    else setStatus("Core activo · Selecciona un modelo", "unknown");
   } catch { /* Desktop bridge may still be initializing. */ }
 }
 
