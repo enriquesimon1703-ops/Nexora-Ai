@@ -53,6 +53,6 @@ GitHub Actions runs the standard-library test suite on pushes and pull requests.
 
 A Windows x64 installer is built by the **NEXORA Windows Installer** GitHub Actions workflow. In GitHub, open **Actions → NEXORA Windows Installer → Run workflow**. When the run finishes, download the `NEXORA-AI-Windows-Installer` artifact; it contains `NEXORA-AI-Setup.exe`.
 
-The installer bundles the desktop application and local GGUF runtime, but does not bundle a language model. To enable chat, set `NEXORA_MODEL_PATH` to the path of a compatible GGUF model before launching NEXORA. The model file stays on your computer and is not uploaded with the installer.
+The installer bundles the desktop application and local GGUF runtime, but does not bundle a language model. In the desktop app, use **Elegir modelo** to open the Windows file picker and select a compatible `.gguf` file. NEXORA loads the model and saves its local file path in `%LOCALAPPDATA%\\NEXORA AI\\settings.json`, so it is loaded again on the next launch. The model file stays on your computer and is not uploaded with the installer. The environment variable `NEXORA_MODEL_PATH` remains available for manual/service setups.
 
 This is an unsigned first release build. Windows SmartScreen may show an unknown-publisher warning until the application has a code-signing certificate.
