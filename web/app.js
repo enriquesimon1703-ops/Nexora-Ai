@@ -712,4 +712,26 @@ unloadButton.addEventListener("click", async () => {
   } finally { unloadButton.disabled = false; }
 });
 $("model-select").insertAdjacentElement("afterend", unloadButton);
-window.addEventListener("pywebviewready", refreshDesktopModel);
+
+async function refreshHardwareMetrics() {
+  const bridge = window.pywebview?.api;
+  if (!bridge?.get_system_metrics) return;
+  try {
+    const metrics = await bridge.get_system_metrics();
+    $("diag-cpu").textContent = metrics.cpu_percent == null ? "Midiendo…" : metrics.cpu_percent + "%";
+    $("diag-ram").textContent = metrics.ram_used_gb == null ? "No disponible" : metrics.ram_used_gb + " / " + metrics.ram_total_gb + " GB";
+    $("diag-gpu").textContent = metrics.gpu_percent == null ? "No disponible" : metrics.gpu_percent + "%";
+    $("diag-memory").textContent = metrics.ram_used_gb == null ? "No disponible" : metrics.ram_used_gb + " / " + metrics.ram_total_gb + " GB RAM";
+    $("diag-note").textContent = metrics.note || "Lecturas locales del sistema.";
+  } catch {
+    $("diag-cpu").textContent = "No disponible";
+    $("diag-ram").textContent = "No disponible";
+    $("diag-gpu").textContent = "No disponible";
+  }
+}
+window.addEventListener("pywebviewready", () => {
+  refreshDesktopModel();
+  refreshHardwareMetrics();
+  window.setInterval(refreshHardwareMetrics, 2500);
+});
+
