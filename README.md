@@ -47,3 +47,12 @@ If you omit `NEXORA_MODEL_PATH`, the service starts in diagnostics-only mode and
 Run tests with `py -m unittest discover -s tests -v`.
 
 GitHub Actions runs the standard-library test suite on pushes and pull requests.
+
+
+## Windows installer
+
+A Windows x64 installer is built by the **NEXORA Windows Installer** GitHub Actions workflow. In GitHub, open **Actions → NEXORA Windows Installer → Run workflow**. When the run finishes, download the `NEXORA-AI-Windows-Installer` artifact; it contains `NEXORA-AI-Setup.exe`.
+
+The installer bundles the desktop application and local GGUF runtime, but does not bundle a language model. To enable chat, set `NEXORA_MODEL_PATH` to the path of a compatible GGUF model before launching NEXORA. The model file stays on your computer and is not uploaded with the installer.
+
+This is an unsigned first release build. Windows SmartScreen may show an unknown-publisher warning until the application has a code-signing certificate.
