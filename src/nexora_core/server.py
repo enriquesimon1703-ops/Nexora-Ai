@@ -9,6 +9,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from .model import load_model_from_env
+from .storage import ConversationStore
 
 MAX_BODY_BYTES = 64 * 1024
 ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
@@ -19,10 +20,10 @@ def _json_bytes(value: dict[str, Any]) -> bytes:
 
 
 class NexoraHandler(BaseHTTPRequestHandler):
-    server_version = "NEXORA-Core/0.2"
+    server_version = "NEXORA-Core/0.3"
 
     def log_message(self, fmt: str, *args: Any) -> None:
-        # Avoid logging request bodies, authorization headers, or user prompts.
+        # Never log prompts, request bodies, or authorization tokens.
         super().log_message(fmt, *args)
 
     def _send(self, status: int, payload: dict[str, Any], extra_headers: dict[str, str] | None = None) -> None:
@@ -45,12 +46,9 @@ class NexoraHandler(BaseHTTPRequestHandler):
             return {}
         if not hmac.compare_digest(origin, allowed):
             return None
-        return {
-            "Access-Control-Allow-Origin": allowed,
-            "Vary": "Origin",
-            "Access-Control-Allow-Headers": "Authorization, Content-Type",
-            "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-        }
+        return {"Access-Control-Allow-Origin": allowed, "Vary": "Origin",
+                "Access-Control-Allow-Headers": "Authorization, Content-Type",
+                "Access-Control-Allow-Methods": "GET, POST, OPTIONS"}
 
     def _safe_request(self) -> bool:
         host = self.headers.get("Host", "").split(":", 1)[0].lower()
@@ -68,10 +66,10 @@ class NexoraHandler(BaseHTTPRequestHandler):
         expected = os.environ.get("NEXORA_LOCAL_TOKEN", "")
         supplied = self.headers.get("Authorization", "")
         if not expected:
-            self._send(503, {"error": {"code": "AUTH_NOT_CONFIGURED", "message": "Set NEXORA_LOCAL_TOKEN before using the local API."}})
+            self._send(503, {"error": {"code": "AUTH_NOT_CONFIGURED", "message": "Set NEXORA_LOCAL_TOKEN before using the local API."}}, self._cors_headers)
             return False
         if not supplied.startswith("Bearer ") or not hmac.compare_digest(supplied[7:], expected):
-            self._send(401, {"error": {"code": "UNAUTHORIZED", "message": "A valid local bearer token is required."}})
+            self._send(401, {"error": {"code": "UNAUTHORIZED", "message": "A valid local bearer token is required."}}, self._cors_headers)
             return False
         return True
 
@@ -83,6 +81,27 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if error:
             return {"status": "error", "ready": False, "error": error}
         return {"status": "not_configured", "ready": False}
+
+    def _read_json(self) -> dict[str, Any] | None:
+        if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
+            self._send(415, {"error": {"code": "UNSUPPORTED_MEDIA_TYPE", "message": "Use application/json."}}, self._cors_headers)
+            return None
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if length < 1 or length > MAX_BODY_BYTES:
+            self._send(413, {"error": {"code": "INVALID_BODY_SIZE", "message": "Request body must be between 1 byte and 64 KiB."}}, self._cors_headers)
+            return None
+        try:
+            payload = json.loads(self.rfile.read(length))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            self._send(400, {"error": {"code": "INVALID_JSON", "message": "Request body must be valid JSON."}}, self._cors_headers)
+            return None
+        if not isinstance(payload, dict):
+            self._send(400, {"error": {"code": "INVALID_BODY", "message": "Request body must be a JSON object."}}, self._cors_headers)
+            return None
+        return payload
 
     def do_OPTIONS(self) -> None:
         if not self._safe_request():
@@ -99,103 +118,107 @@ class NexoraHandler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         if path == "/health":
-            self._send(200, {
-                "service": "nexora-core",
-                "status": "ok",
-                "version": "0.2.0",
-                "model": self._model_state(),
-            }, self._cors_headers)
+            self._send(200, {"service": "nexora-core", "status": "ok", "version": "0.3.0",
+                             "model": self._model_state()}, self._cors_headers)
+            return
+        if not self._authorized():
             return
         if path == "/api/v1/status":
-            if not self._authorized():
-                return
-            self._send(200, {
-                "service": "nexora-core",
-                "status": "ok",
-                "model": self._model_state(),
-                "cloud_fallback": False,
-            }, self._cors_headers)
+            self._send(200, {"service": "nexora-core", "status": "ok",
+                             "model": self._model_state(), "cloud_fallback": False}, self._cors_headers)
+            return
+        if path == "/api/v1/conversations":
+            self._send(200, {"conversations": self.server.store.list()}, self._cors_headers)
+            return
+        if path.startswith("/api/v1/conversations/") and path.endswith("/messages"):
+            conversation_id = path[len("/api/v1/conversations/"):-len("/messages")].strip("/")
+            messages = self.server.store.messages(conversation_id)
+            if messages is None:
+                self._send(404, {"error": {"code": "CONVERSATION_NOT_FOUND", "message": "Conversation not found."}}, self._cors_headers)
+            else:
+                self._send(200, {"messages": messages}, self._cors_headers)
             return
         self._send(404, {"error": {"code": "NOT_FOUND", "message": "Endpoint not found."}}, self._cors_headers)
 
     def do_POST(self) -> None:
         if not self._safe_request():
             return
-        if urlparse(self.path).path != "/api/v1/chat":
-            self._send(404, {"error": {"code": "NOT_FOUND", "message": "Endpoint not found."}}, self._cors_headers)
-            return
         if not self._authorized():
             return
-        content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
-        if content_type != "application/json":
-            self._send(415, {"error": {"code": "UNSUPPORTED_MEDIA_TYPE", "message": "Use application/json."}}, self._cors_headers)
+        path = urlparse(self.path).path
+        if path == "/api/v1/conversations":
+            payload = self._read_json()
+            if payload is None:
+                return
+            title = payload.get("title", "Nuevo chat")
+            if not isinstance(title, str):
+                self._send(400, {"error": {"code": "INVALID_TITLE", "message": "Title must be text."}}, self._cors_headers)
+                return
+            self._send(201, {"conversation": self.server.store.create(title)}, self._cors_headers)
             return
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-        except ValueError:
-            length = -1
-        if length < 1 or length > MAX_BODY_BYTES:
-            self._send(413, {"error": {"code": "INVALID_BODY_SIZE", "message": "Request body must be between 1 byte and 64 KiB."}}, self._cors_headers)
+        if path != "/api/v1/chat":
+            self._send(404, {"error": {"code": "NOT_FOUND", "message": "Endpoint not found."}}, self._cors_headers)
             return
-        try:
-            payload = json.loads(self.rfile.read(length))
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            self._send(400, {"error": {"code": "INVALID_JSON", "message": "Request body must be valid JSON."}}, self._cors_headers)
+        payload = self._read_json()
+        if payload is None:
             return
-        if not isinstance(payload, dict) or not isinstance(payload.get("message"), str):
-            self._send(400, {"error": {"code": "INVALID_MESSAGE", "message": "Provide a string field named message."}}, self._cors_headers)
-            return
-        message = payload["message"].strip()
-        if not message or len(message) > 12000:
+        message = payload.get("message")
+        if not isinstance(message, str) or not message.strip() or len(message.strip()) > 12000:
             self._send(400, {"error": {"code": "INVALID_MESSAGE", "message": "Message must contain 1 to 12000 characters."}}, self._cors_headers)
             return
-
         provider = getattr(self.server, "model_provider", None)
         if provider is None:
             state = self._model_state()
             code = "MODEL_INITIALIZATION_FAILED" if state["status"] == "error" else "MODEL_NOT_CONFIGURED"
-            self._send(503, {
-                "error": {
-                    "code": code,
-                    "message": state.get("error", "No local language model is configured. Set NEXORA_MODEL_PATH to a local GGUF file. Cloud fallback is disabled."),
-                },
-                "model": {"ready": False},
-            }, self._cors_headers)
+            self._send(503, {"error": {"code": code, "message": state.get("error", "No local language model is configured. Set NEXORA_MODEL_PATH to a local GGUF file. Cloud fallback is disabled.")},
+                             "model": {"ready": False}}, self._cors_headers)
+            return
+        conversation_id = payload.get("conversation_id")
+        if conversation_id is not None and not isinstance(conversation_id, str):
+            self._send(400, {"error": {"code": "INVALID_CONVERSATION", "message": "conversation_id must be text."}}, self._cors_headers)
             return
         try:
-            answer = provider.generate(message)
-        except Exception:
-            self._send(502, {
-                "error": {"code": "LOCAL_MODEL_ERROR", "message": "The local model could not complete this request."},
-                "model": {"ready": True},
-            }, self._cors_headers)
+            if conversation_id is None:
+                conversation_id = self.server.store.create(message.strip()[:60])["id"]
+            self.server.store.add_message(conversation_id, "user", message.strip())
+            answer = provider.generate(message.strip())
+            self.server.store.add_message(conversation_id, "assistant", answer)
+        except KeyError:
+            self._send(404, {"error": {"code": "CONVERSATION_NOT_FOUND", "message": "Conversation not found."}}, self._cors_headers)
             return
-        self._send(200, {
-            "message": answer,
-            "model": {"provider": "llama.cpp", "ready": True},
-            "cloud_fallback": False,
-        }, self._cors_headers)
+        except Exception:
+            self._send(502, {"error": {"code": "LOCAL_MODEL_ERROR", "message": "The local model could not complete this request."},
+                             "model": {"ready": True}}, self._cors_headers)
+            return
+        self._send(200, {"message": answer, "conversation_id": conversation_id,
+                         "model": {"provider": "llama.cpp", "ready": True}, "cloud_fallback": False}, self._cors_headers)
 
 
-def main() -> None:
-    token = os.environ.get("NEXORA_LOCAL_TOKEN", "")
-    if len(token) < 32:
-        raise SystemExit("Set NEXORA_LOCAL_TOKEN to a random secret of at least 32 characters.")
-    host = os.environ.get("NEXORA_HOST", "127.0.0.1")
+def build_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
     if host not in {"127.0.0.1", "localhost"}:
-        raise SystemExit("For safety, NEXORA core may only bind to localhost.")
-    port = int(os.environ.get("NEXORA_PORT", "8765"))
+        raise ValueError("For safety, NEXORA core may only bind to localhost.")
     provider, model_error = load_model_from_env()
     server = ThreadingHTTPServer((host, port), NexoraHandler)
     server.model_provider = provider
     server.model_error = model_error
+    server.store = ConversationStore()
+    return server
+
+
+def main() -> None:
+    if len(os.environ.get("NEXORA_LOCAL_TOKEN", "")) < 32:
+        raise SystemExit("Set NEXORA_LOCAL_TOKEN to a random secret of at least 32 characters.")
+    host = os.environ.get("NEXORA_HOST", "127.0.0.1")
+    port = int(os.environ.get("NEXORA_PORT", "8765"))
+    server = build_server(host, port)
     print(f"NEXORA Core listening on http://{host}:{port}")
-    if model_error:
-        print(f"Local model initialization failed: {model_error}")
-    elif provider:
+    if server.model_error:
+        print(f"Local model initialization failed: {server.model_error}")
+    elif server.model_provider:
         print("Local GGUF model loaded with llama.cpp.")
     else:
         print("No local model configured; chat remains disabled.")
+    print(f"Local conversations database: {server.store.db_path}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
