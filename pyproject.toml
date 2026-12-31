@@ -12,6 +12,7 @@ dependencies = []
 [project.optional-dependencies]
 local-model = ["llama-cpp-python>=0.3.8"]
 desktop = ["pywebview>=5.4"]
+documents = ["pypdf>=5.0", "python-docx>=1.1"]
 
 [project.scripts]
 nexora-core = "nexora_core.server:main"
