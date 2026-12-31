@@ -33,6 +33,20 @@ class MultimediaBridgeTests(unittest.TestCase):
         self.assertEqual(request.call_args.args[0], "/prompt")
         self.assertEqual(request.call_args.args[1]["prompt"]["1"]["inputs"]["text"], "A calm ocean")
 
+    def test_output_fetch_rejects_invalid_filename(self):
+        with patch.object(multimedia, "job_status", return_value={
+            "status": "completed", "outputs": [{"filename": "../secret.txt", "subfolder": "", "type_hint": "output"}]
+        }):
+            with self.assertRaises(multimedia.MediaEngineError):
+                multimedia.fetch_output("job-123", 0)
+
+    def test_output_fetch_only_allows_completed_job_and_image_types(self):
+        with patch.object(multimedia, "job_status", return_value={
+            "status": "running", "outputs": [{"filename": "image.png", "subfolder": "", "type_hint": "output"}]
+        }):
+            with self.assertRaises(multimedia.MediaEngineError):
+                multimedia.fetch_output("job-123", 0)
+
     def test_job_id_rejects_path_traversal(self):
         with self.assertRaises(multimedia.MediaEngineError):
             multimedia.job_status("../secrets")
