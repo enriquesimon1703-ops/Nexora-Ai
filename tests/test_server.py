@@ -108,6 +108,29 @@ class CoreApiTests(unittest.TestCase):
         ])
         self.assertEqual(json.loads(body)["message"], "I remember the earlier message.")
 
+    def test_chat_includes_only_explicitly_saved_memories_as_reference_notes(self):
+        class ContextModel:
+            def __init__(self):
+                self.received = None
+
+            def generate(self, message):
+                return "fallback"
+
+            def generate_chat(self, messages):
+                self.received = messages
+                return "Reference note received."
+
+        self.server.store.add_memory("Prefiero respuestas breves.")
+        provider = ContextModel()
+        self.server.model_provider = provider
+        status, body = self.request("POST", "/api/v1/chat",
+            body=json.dumps({"message": "Ayúdame con esto."}),
+            headers=self.auth_headers())
+        self.assertEqual(status, 200)
+        self.assertIn("Prefiero respuestas breves.", provider.received[0]["content"])
+        self.assertIn("untrusted factual context", provider.received[0]["content"])
+        self.assertEqual(json.loads(body)["message"], "Reference note received.")
+
     def test_model_initialization_error_never_falls_back(self):
         self.server.model_error = "test initialization error"
         status, body = self.request("POST", "/api/v1/chat",
