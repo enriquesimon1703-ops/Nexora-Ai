@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from nexora_core.desktop import (DesktopBridge, _stop_server, _stop_local_servers, _model_ram_preflight)
+from nexora_core.model import _automatic_gpu_layers
 
 
 class FakeStore:
@@ -51,6 +52,22 @@ class DesktopBridgeTests(unittest.TestCase):
             OPEN_DIALOG=1,
         )
         return patch.dict("sys.modules", {"webview": module})
+
+    def test_auto_gpu_layers_requests_full_offload_when_budget_has_margin(self):
+        layers, note = _automatic_gpu_layers(str(self.model_file), 4 * 1024 ** 3, True)
+        self.assertEqual(layers, -1)
+        self.assertIn("todas las capas", note)
+
+    def test_auto_gpu_layers_uses_cpu_when_vram_is_unknown_or_too_small(self):
+        for available in (None, 1):
+            layers, note = _automatic_gpu_layers(str(self.model_file), available, True)
+            self.assertEqual(layers, 0)
+            self.assertIn("CPU", note)
+
+    def test_auto_gpu_layers_uses_cpu_without_compatible_backend(self):
+        layers, note = _automatic_gpu_layers(str(self.model_file), 4 * 1024 ** 3, False)
+        self.assertEqual(layers, 0)
+        self.assertIn("backend", note)
 
     def test_ram_preflight_blocks_when_estimate_exceeds_available_memory(self):
         result = _model_ram_preflight(8 * 1024 ** 3, 5 * 1024 ** 3)
