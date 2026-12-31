@@ -204,6 +204,9 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if path == "/api/v1/media/status":
             self._send(200, {"media": multimedia.engine_status()}, self._cors_headers)
             return
+        if path == "/api/v1/media/workflows":
+            self._send(200, {"workflows": self.server.store.list_media_workflows()}, self._cors_headers)
+            return
         media_output_prefix = "/api/v1/media/jobs/"
         if path.startswith(media_output_prefix) and "/outputs/" in path:
             job_id, _, output_index = path[len(media_output_prefix):].partition("/outputs/")
@@ -283,6 +286,17 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if not self._authorized():
             return
         path = urlparse(self.path).path
+        workflow_prefix = "/api/v1/media/workflows/"
+        if path.startswith(workflow_prefix):
+            profile_id = path[len(workflow_prefix):].strip("/")
+            if not profile_id or "/" in profile_id:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_PROFILE_ID", "message": "Se requiere un ID de perfil válido."}}, self._cors_headers)
+                return
+            if not self.server.store.delete_media_workflow(profile_id):
+                self._send(404, {"error": {"code": "MEDIA_PROFILE_NOT_FOUND", "message": "No se encontró el perfil multimedia."}}, self._cors_headers)
+                return
+            self._send(200, {"deleted": True, "id": profile_id}, self._cors_headers)
+            return
         conversation_prefix = "/api/v1/conversations/"
         if path.startswith(conversation_prefix):
             conversation_id = path[len(conversation_prefix):].strip("/")
@@ -413,6 +427,22 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 self._send(400, {"error": {"code": "INVALID_TITLE", "message": "Title must be text."}}, self._cors_headers)
                 return
             self._send(201, {"conversation": self.server.store.create(title)}, self._cors_headers)
+            return
+        if path == "/api/v1/media/workflows":
+            payload = self._read_json(max_bytes=2 * 1024 * 1024 + 16 * 1024)
+            if payload is None:
+                return
+            name, kind, workflow = payload.get("name"), payload.get("kind"), payload.get("workflow")
+            if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_PROFILE_NAME", "message": "El nombre debe contener entre 1 y 80 caracteres."}}, self._cors_headers)
+                return
+            try:
+                multimedia.validate_workflow(kind, workflow)
+                profile = self.server.store.save_media_workflow(name, kind, workflow)
+            except (multimedia.MediaEngineError, ValueError) as exc:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_PROFILE", "message": str(exc)}}, self._cors_headers)
+                return
+            self._send(201, {"workflow": profile}, self._cors_headers)
             return
         if path == "/api/v1/media/jobs":
             payload = self._read_json(max_bytes=2 * 1024 * 1024 + 16 * 1024)
