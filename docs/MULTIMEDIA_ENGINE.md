@@ -20,7 +20,11 @@ All routes require the NEXORA bearer token:
 - `GET /api/v1/media/jobs/{job_id}` checks task status and returns local output metadata.
 - `GET /api/v1/media/jobs/{job_id}/outputs/{index}` streams one validated output through the authenticated NEXORA API. The UI previews supported image/video formats and offers a download.
 
-The UI now includes a basic creation panel, checks local engine availability, polls jobs, previews supported outputs, and offers downloads. It still does not provide a polished visual editor, workflow/model manager, built-in model installer, or bundled generation models. A successful queue response is not proof that a model finished rendering.
+The UI includes a local workflow-profile manager: users can save, list, load, filter by image/video type, and delete their own ComfyUI API workflows in the local SQLite database. Profiles are validated before saving and again before submission; the graph must contain 1–500 nodes, each with an inputs object, and the prompt placeholder must be inside node inputs. The creation panel checks engine availability, polls jobs, previews supported outputs, and offers downloads. It is not a visual graph editor and does not install models or custom nodes. A successful queue response is not proof that a model finished rendering.
+
+## Workflow profiles
+
+Profiles are stored on the same computer in NEXORA's local SQLite database. The profile name is limited to 80 characters and each workflow to 2 MB. Image and video profiles are kept separate. NEXORA validates the JSON graph shape and prompt placeholder, but cannot guarantee that every ComfyUI node, custom node, checkpoint, or model is installed or compatible. Only import workflows from sources you trust: ComfyUI custom nodes execute locally and are outside NEXORA's ability to sandbox.
 
 ## Important limits
 
