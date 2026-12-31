@@ -135,6 +135,29 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if path == "/api/v1/memories":
             self._send(200, {"memories": self.server.store.list_memories()}, self._cors_headers)
             return
+        conversation_prefix = "/api/v1/conversations/"
+        if path.startswith(conversation_prefix) and path.endswith("/rename"):
+            conversation_id = path[len(conversation_prefix):-len("/rename")].strip("/")
+            if not conversation_id or "/" in conversation_id:
+                self._send(400, {"error": {"code": "INVALID_CONVERSATION_ID", "message": "A conversation ID is required."}}, self._cors_headers)
+                return
+            payload = self._read_json()
+            if payload is None:
+                return
+            title = payload.get("title")
+            if not isinstance(title, str) or not title.strip() or len(title.strip()) > 80:
+                self._send(400, {"error": {"code": "INVALID_TITLE", "message": "Title must contain 1 to 80 characters."}}, self._cors_headers)
+                return
+            try:
+                conversation = self.server.store.rename_conversation(conversation_id, title)
+            except ValueError as exc:
+                self._send(400, {"error": {"code": "INVALID_TITLE", "message": str(exc)}}, self._cors_headers)
+                return
+            if conversation is None:
+                self._send(404, {"error": {"code": "CONVERSATION_NOT_FOUND", "message": "Conversation not found."}}, self._cors_headers)
+                return
+            self._send(200, {"conversation": conversation}, self._cors_headers)
+            return
         if path == "/api/v1/settings":
             self._send(200, {"settings": self.server.store.get_settings()}, self._cors_headers)
             return
@@ -158,6 +181,17 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if not self._authorized():
             return
         path = urlparse(self.path).path
+        conversation_prefix = "/api/v1/conversations/"
+        if path.startswith(conversation_prefix):
+            conversation_id = path[len(conversation_prefix):].strip("/")
+            if not conversation_id or "/" in conversation_id:
+                self._send(400, {"error": {"code": "INVALID_CONVERSATION_ID", "message": "A conversation ID is required."}}, self._cors_headers)
+                return
+            if not self.server.store.delete_conversation(conversation_id):
+                self._send(404, {"error": {"code": "CONVERSATION_NOT_FOUND", "message": "Conversation not found."}}, self._cors_headers)
+                return
+            self._send(200, {"deleted": True, "id": conversation_id}, self._cors_headers)
+            return
         prefix = "/api/v1/memories/"
         if not path.startswith(prefix):
             self._send(404, {"error": {"code": "NOT_FOUND", "message": "Endpoint not found."}}, self._cors_headers)
