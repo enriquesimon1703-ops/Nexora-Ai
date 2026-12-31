@@ -226,7 +226,7 @@ class DesktopBridgeTests(unittest.TestCase):
                 calls.append("joined")
 
         _stop_local_servers(
-            FakeServer("web"), LiveThread(), FakeServer("core"), LiveThread()
+            FakeServer("core"), LiveThread(), FakeServer("web"), LiveThread()
         )
         self.assertEqual(
             calls,
