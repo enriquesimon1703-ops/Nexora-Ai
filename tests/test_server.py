@@ -101,6 +101,7 @@ class CoreApiTests(unittest.TestCase):
             headers=self.auth_headers())
         self.assertEqual(status, 200)
         self.assertEqual(provider.received, [
+            {"role": "system", "content": "Eres NEXORA, un asistente útil, claro y honesto. Responde en el idioma del usuario."},
             {"role": "user", "content": "My name is Alex."},
             {"role": "assistant", "content": "Hello Alex."},
             {"role": "user", "content": "What is my name?"},
