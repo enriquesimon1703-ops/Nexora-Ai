@@ -65,4 +65,4 @@ The desktop chat can analyze user-selected PDF, TXT, and DOCX files without a cl
 py -m pip install -e ".[local-model,desktop,documents]"
 ```
 
-Attach a file in the chat and enter a question or leave the prompt asking for a summary. Files are limited to 5 MB; PDFs are limited to 100 pages and extracted text to 120,000 characters. Encrypted PDFs and image-only scans are not supported (OCR is not included). Document contents are sent only to the local NEXORA Core process for inference and are not saved in conversation history or on disk by this feature. Text inside a document is treated as untrusted input.
+Attach a file in the chat and enter a question or leave the prompt asking for a summary. Files are limited to 5 MB; PDFs are limited to 100 pages and extracted text to 12,000 characters. Encrypted PDFs and image-only scans are not supported (OCR is not included). Document contents are sent only to the local NEXORA Core process for inference and are not saved in conversation history or on disk by this feature. Text inside a document is treated as untrusted input.
