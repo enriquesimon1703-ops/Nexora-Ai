@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from nexora_core.system_metrics import (
+    _cpu_percent_from_samples,
     _parse_gpu_engine_samples,
     get_system_metrics,
 )
@@ -16,6 +17,14 @@ class SystemMetricsTests(unittest.TestCase):
         self.assertIsNone(result["ram_used_gb"])
         self.assertIsNone(result["gpu_percent"])
         self.assertIn("Windows", result["note"])
+
+    def test_cpu_percentage_uses_consecutive_samples(self):
+        self.assertIsNone(_cpu_percent_from_samples(None, (100, 200, 300)))
+        self.assertEqual(_cpu_percent_from_samples((100, 200, 300), (150, 250, 400)), 50.0)
+
+    def test_cpu_percentage_handles_idle_and_invalid_deltas(self):
+        self.assertEqual(_cpu_percent_from_samples((100, 200, 300), (200, 250, 400)), 0.0)
+        self.assertIsNone(_cpu_percent_from_samples((100, 200, 300), (100, 200, 300)))
 
     def test_gpu_engine_samples_aggregate_processes_per_engine(self):
         payload = (
