@@ -173,13 +173,33 @@ async function refreshModelLibrary() {
         load.textContent = "Cargar";
         load.addEventListener("click", async () => {
           load.disabled = true;
-          load.textContent = "Cargando…";
+          load.textContent = "Iniciando…";
           try {
-            const loaded = await window.pywebview.api.load_library_model(model.name);
-            if (!loaded.ok) throw new Error(loaded.error || "No se pudo cargar el modelo.");
-            addMessage("assistant", "Modelo cargado desde la biblioteca: " + loaded.name + ".");
-            await refreshDesktopModel();
-            await refreshModelLibrary();
+            const started = await window.pywebview.api.start_library_model_load(model.name);
+            if (!started.ok) throw new Error(started.error || "No se pudo iniciar la carga.");
+            load.textContent = "Cargando…";
+            const poll = async () => {
+              try {
+                const status = await window.pywebview.api.get_model_load_status();
+                if (status.state === "loading") {
+                  load.textContent = "Cargando…";
+                  window.setTimeout(poll, 600);
+                  return;
+                }
+                if (status.state === "ready") {
+                  addMessage("assistant", "Modelo cargado desde la biblioteca: " + status.name + ".");
+                  await refreshDesktopModel();
+                  await refreshModelLibrary();
+                  return;
+                }
+                throw new Error(status.error || "No se pudo inicializar el modelo.");
+              } catch (error) {
+                addMessage("assistant", error.message || "Error al cargar el modelo.", true);
+                load.disabled = false;
+                load.textContent = "Reintentar";
+              }
+            };
+            window.setTimeout(poll, 300);
           } catch (error) {
             addMessage("assistant", error.message, true);
             load.disabled = false;
