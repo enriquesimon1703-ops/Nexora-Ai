@@ -245,8 +245,8 @@ class CoreApiTests(unittest.TestCase):
             for index in range(MAX_MEMORY_CONTEXT_ITEMS + 5)
         ]
         context = _memory_context(memories)
-        content_only = "\n".join(line[2:] for line in context.splitlines())
-        self.assertLessEqual(len(content_only), MAX_MEMORY_CONTEXT_CHARS)
+        content_length = sum(len(line[2:]) for line in context.splitlines())
+        self.assertLessEqual(content_length, MAX_MEMORY_CONTEXT_CHARS)
         self.assertIn("memory-00-", context)
         self.assertNotIn(f"memory-{MAX_MEMORY_CONTEXT_ITEMS:02d}-", context)
 
