@@ -54,6 +54,23 @@
           <input id="temperature-input" type="range" min="0" max="2" step="0.1" value="0.7">
           <label for="tokens-input">Máximo de tokens de respuesta</label>
           <input id="tokens-input" type="number" min="16" max="8192" step="16" value="1024">
+          <label for="context-input">Ventana de contexto</label>
+          <select id="context-input">
+            <option value="2048">2K · Menor uso de memoria</option>
+            <option value="4096" selected>4K · Equilibrado</option>
+            <option value="8192">8K · Conversaciones largas</option>
+            <option value="16384">16K · Contexto amplio</option>
+            <option value="32768">32K · Uso alto de memoria</option>
+          </select>
+          <label for="gpu-layers-input">Capas en GPU (requiere backend compatible)</label>
+          <select id="gpu-layers-input">
+            <option value="0">0 · Solo CPU</option>
+            <option value="20">20 · GPU parcial</option>
+            <option value="40">40 · GPU parcial</option>
+            <option value="80">80 · GPU parcial</option>
+            <option value="-1">-1 · Todas las capas posibles</option>
+          </select>
+          <small class="settings-hint">En tarjetas AMD de Windows se necesita una compilación de llama.cpp con Vulkan. Si no está disponible, NEXORA avisará y no fingirá usar la GPU. Los cambios de contexto y GPU se aplican al volver a cargar el modelo.</small>
           <div class="memory-form-bottom"><span id="settings-message">Ajustes locales del modelo.</span><button class="primary small" type="submit">Guardar ajustes</button></div>
         </form>
       </section>
