@@ -263,6 +263,10 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(self.server.store.get_settings(), updated)
         self.assertEqual(provider.temperature, 0.4)
         self.assertEqual(provider.max_tokens, 512)
+        auto_settings = {**updated, "gpu_layers": -2}
+        status, body = self.request("POST", "/api/v1/settings", body=json.dumps(auto_settings), headers=self.auth_headers())
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["settings"]["gpu_layers"], -2)
         status, body = self.request("POST", "/api/v1/settings", body=json.dumps({"temperature": 3}), headers=self.auth_headers())
         self.assertEqual(status, 400)
         self.assertEqual(json.loads(body)["error"]["code"], "INVALID_TEMPERATURE")
