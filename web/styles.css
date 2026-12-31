@@ -21,3 +21,7 @@
 .memory-delete:disabled { opacity:.5; cursor:wait; }
 .empty-memory { color:#8791a7; font-size:11px; line-height:1.6; }
 @media(max-width:760px) { .memory-panel { right:12px; top:65px; } }
+
+.settings-nav { width:100%; border:0; background:transparent; cursor:pointer; text-align:left; font:inherit; }
+#temperature-input { width:100%; accent-color:#8b7cff; }
+#tokens-input { width:100%; background:#0c111c; border:1px solid #30374b; border-radius:8px; padding:10px; color:#e9edfa; font:inherit; font-size:11px; }
