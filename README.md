@@ -1,68 +1,65 @@
 # NEXORA AI
 
-NEXORA AI is a local-first assistant project for Windows desktop and browser-based interfaces.
+NEXORA AI is a local-first AI assistant for Windows. It combines a desktop interface, a localhost Python core, persistent conversation storage, and optional local GGUF inference through llama.cpp.
 
-## Principles
+## Privacy principles
 
-- **Local-first inference:** prompts and responses are processed by a model running on the user's machine.
-- **No silent cloud fallback:** if the local model is unavailable, NEXORA reports an error instead of sending data to a cloud model.
-- **Privacy by design:** the local API binds to loopback and requires a private bearer token for chat routes.
-- **Model flexibility:** the first runtime adapter supports local GGUF models through llama.cpp. Model weights are not stored in Git.
+- **Local inference:** prompts and responses are processed by a model running on this computer.
+- **No cloud fallback:** if the local model is unavailable, NEXORA reports an error rather than sending data to a cloud provider.
+- **Loopback-only services:** the API and desktop web interface bind to localhost, not the local network.
+- **Local storage:** conversations, memories, and settings are stored under the user's local application-data directory.
+- **Model files stay local:** GGUF weights are not included in Git or in the Windows installer.
 
-## Current milestone
+## Current features
 
-The Python core exposes a localhost API and can load a GGUF model through the optional `llama-cpp-python` runtime. See [Local Core API](docs/LOCAL_CORE_API.md) for setup and configuration.
+- Windows desktop application with a native window.
+- Local GGUF model selection and persistent model configuration.
+- Local model library for GGUF files, including asynchronous model loading.
+- Chat interface with saved conversation history, search, rename, and delete.
+- Explicitly managed persistent memories and configurable model personality.
+- PDF, TXT, and DOCX document analysis using local inference.
+- Conversation backup export and import using versioned JSON files.
+- Local API with bearer-token authentication, origin checks, and health/status endpoints.
+- Windows x64 installer built by GitHub Actions.
 
-The web/desktop user interface and conversation history are later milestones. This project does not claim to have trained its own foundation model; the initial product uses a compatible local model runtime.
+## Windows installation
 
-## Quick start (Windows PowerShell)
+1. Open the repository's **Actions** tab on GitHub.
+2. Select **NEXORA Windows Installer** and open the latest successful run.
+3. Download the `NEXORA-AI-Windows-Installer` artifact.
+4. Run `NEXORA-AI-Setup.exe`.
+5. Launch **NEXORA AI** from the Start menu or desktop shortcut.
+6. Select **Elegir modelo** and choose a compatible `.gguf` file, or copy GGUF files into the local model library and use **Biblioteca**.
 
-1. Install Python 3.11 or newer.
-2. Create a private token and keep it out of source control:
+The installer includes the desktop application and llama.cpp runtime, but does not include model weights. You must provide a compatible GGUF model separately. The first release is unsigned, so Windows SmartScreen may show an unknown-publisher warning.
 
-   ```powershell
-   $bytes = New-Object byte[] 32
-   [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
-   $env:NEXORA_LOCAL_TOKEN = [Convert]::ToBase64String($bytes)
-   ```
+## Run from source (Windows PowerShell)
 
-3. Install the core and optional local runtime:
-
-   ```powershell
-   py -m pip install -e ".[local-model]"
-   ```
-
-4. Set the full path to a GGUF model file already on your computer:
-
-   ```powershell
-   $env:NEXORA_MODEL_PATH = "C:\Models\your-model.gguf"
-   ```
-
-5. Start the service with `nexora-core`.
-
-If you omit `NEXORA_MODEL_PATH`, the service starts in diagnostics-only mode and chat remains disabled. No model is downloaded automatically.
-
-## Development
-
-Run tests with `py -m unittest discover -s tests -v`.
-
-GitHub Actions runs the standard-library test suite on pushes and pull requests.
-
-
-## Windows installer
-
-A Windows x64 installer is built by the **NEXORA Windows Installer** GitHub Actions workflow. In GitHub, open **Actions → NEXORA Windows Installer → Run workflow**. When the run finishes, download the `NEXORA-AI-Windows-Installer` artifact; it contains `NEXORA-AI-Setup.exe`.
-
-The installer bundles the desktop application and local GGUF runtime, but does not bundle a language model. In the desktop app, use **Elegir modelo** to open the Windows file picker and select a compatible `.gguf` file. NEXORA loads the model and saves its local file path in `%LOCALAPPDATA%\\NEXORA AI\\settings.json`, so it is loaded again on the next launch. The model file stays on your computer and is not uploaded with the installer. The environment variable `NEXORA_MODEL_PATH` remains available for manual/service setups.
-
-This is an unsigned first release build. Windows SmartScreen may show an unknown-publisher warning until the application has a code-signing certificate.
-
-## Local document analysis
-
-The desktop chat can analyze user-selected PDF, TXT, and DOCX files without a cloud service. Install the optional readers with:
+Install Python 3.11 or newer, then run:
 
 ```powershell
-py -m pip install -e ".[local-model,desktop,documents]"
+py -m pip install -e ".[desktop,local-model,documents]"
+nexora-desktop
 ```
 
-Attach a file in the chat and enter a question or leave the prompt asking for a summary. Files are limited to 5 MB; PDFs are limited to 100 pages and extracted text to 12,000 characters. Encrypted PDFs and image-only scans are not supported (OCR is not included). Document contents are sent only to the local NEXORA Core process for inference and are not saved in conversation history or on disk by this feature. Text inside a document is treated as untrusted input.
+NEXORA opens its desktop window and creates a random private token for the local session. Use **Elegir modelo** to select a GGUF model. The selected model path is saved locally and reused on later launches.
+
+To run only the core service for browser development, create a private token of at least 32 characters and configure `NEXORA_LOCAL_TOKEN`, `NEXORA_ALLOWED_ORIGIN`, and optionally `NEXORA_MODEL_PATH`. See [Local Core API](docs/LOCAL_CORE_API.md).
+
+## Local documents
+
+The chat can analyze PDF, TXT, and DOCX files with the optional document readers. Current limits are 5 MB per file, 100 pages per PDF, and 12,000 extracted text characters. Encrypted PDFs and image-only scans are not supported; OCR is not included. Document text is sent to the local model for the current request and is not stored as a document attachment in conversation history.
+
+## Development and tests
+
+Run the standard-library test suite:
+
+```powershell
+py -m unittest discover -s tests -v
+```
+
+GitHub Actions runs core tests and builds the Windows installer on pushes to `main` and version tags. Check the Actions tab for the status of each run.
+
+## Project status
+
+NEXORA is an application that runs compatible existing local models; it is not a foundation model trained from scratch. Model compatibility, performance, and memory requirements depend on the selected GGUF model and the computer's hardware.
