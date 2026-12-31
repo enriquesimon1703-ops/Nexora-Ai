@@ -24,8 +24,12 @@ class LlamaCppProvider:
         self._model = Llama(model_path=str(path), n_ctx=context_size, verbose=False)
 
     def generate(self, message: str) -> str:
+        return self.generate_chat([{"role": "user", "content": message}])
+
+    def generate_chat(self, messages: list[dict[str, str]]) -> str:
+        """Generate from a bounded conversation history using only the local model."""
         result = self._model.create_chat_completion(
-            messages=[{"role": "user", "content": message}],
+            messages=messages,
             max_tokens=1024,
             temperature=0.7,
         )
