@@ -58,6 +58,48 @@ class DesktopBridge:
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
+    def select_model_async(self) -> dict:
+        """Choose a GGUF file and initialize it in the background without freezing the window."""
+        import webview
+
+        selection = webview.windows[0].create_file_dialog(
+            webview.OPEN_DIALOG,
+            allow_multiple=False,
+            file_types=("GGUF model (*.gguf)",),
+        )
+        if not selection:
+            return {"ok": False, "cancelled": True}
+        model_path = Path(selection[0]).expanduser().resolve()
+        if model_path.suffix.lower() != ".gguf" or not model_path.is_file():
+            return {"ok": False, "error": "Selecciona un archivo GGUF válido."}
+
+        with self._load_lock:
+            if self._load_status.get("state") == "loading":
+                return {"ok": False, "error": "Ya hay un modelo cargándose."}
+            self._load_status = {"state": "loading", "name": model_path.name, "error": None}
+
+        def worker() -> None:
+            try:
+                with self._lock:
+                    provider = LlamaCppProvider(str(model_path), 4096)
+                    configure_provider(provider, self.core.store.get_settings())
+                    self.config_path.parent.mkdir(parents=True, exist_ok=True)
+                    temporary = self.config_path.with_suffix(".tmp")
+                    temporary.write_text(
+                        json.dumps({"model_path": str(model_path)}), encoding="utf-8"
+                    )
+                    temporary.replace(self.config_path)
+                    self.core.model_provider = provider
+                    self.core.model_error = None
+                result = {"state": "ready", "name": model_path.name, "error": None}
+            except Exception as exc:
+                result = {"state": "error", "name": model_path.name, "error": str(exc)}
+            with self._load_lock:
+                self._load_status = result
+
+        threading.Thread(target=worker, name="nexora-model-loader", daemon=True).start()
+        return {"ok": True, "state": "loading", "name": model_path.name}
+
     def list_models(self) -> dict:
         """List GGUF files in the managed local models folder without exposing paths."""
         try:
