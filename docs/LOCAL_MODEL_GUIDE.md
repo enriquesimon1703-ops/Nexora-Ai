@@ -31,7 +31,18 @@ These are estimates for the model weights only. Runtime memory is higher because
 
 ## Performance and GPU support
 
-The current NEXORA adapter initializes llama.cpp with a context size of 4096 and does not yet expose GPU-layer offload settings in the application. Therefore, do not assume that a compatible GPU will automatically accelerate inference; the installed llama.cpp build and NEXORA runtime configuration must both support and enable the relevant backend. GPU acceleration and a user-facing offload control are future compatibility work.
+NEXORA now passes a validated GPU-layer offload setting to llama.cpp. The default is `NEXORA_GPU_LAYERS=0`, which preserves CPU-only behavior. Set `NEXORA_GPU_LAYERS=1` through `200` to request that many layers on the GPU, or `-1` to request all layers supported by the model/runtime. The setting is read when the model is loaded, so restart NEXORA and reload the model after changing it. The local API status reports the configured `gpu_layers` value; this is the requested setting, not proof that the backend successfully used the GPU.
+
+On Windows PowerShell, set the variable for the current terminal before launching NEXORA:
+
+```powershell
+$env:NEXORA_GPU_LAYERS = "20"
+nexora-desktop
+```
+
+For the installed desktop application, launch it from a terminal with that variable set, or configure a Windows user environment variable and start NEXORA again. Begin with a modest value rather than `-1`, and monitor VRAM use and stability.
+
+**Important:** requesting GPU layers does not install or enable a GPU backend. The installed `llama-cpp-python` package must have been built for a backend supported by the computer (for example CUDA for a compatible NVIDIA GPU). The current automated Windows installer installs the standard package and does not build or guarantee a CUDA-enabled runtime. If the backend is CPU-only, setting GPU layers will not provide GPU acceleration and may cause model initialization to fail. NEXORA does not silently claim GPU acceleration based on the setting.
 
 For now, start with a smaller Q4 model, close memory-heavy applications, and evaluate response speed and system memory use before trying a larger model. Increasing context length also increases memory use.
 
