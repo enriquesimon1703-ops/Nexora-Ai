@@ -2,16 +2,94 @@
 from __future__ import annotations
 
 import ctypes
+import json
+import re
+import subprocess
 import sys
 import threading
+import time
 
 
 _lock = threading.Lock()
 _previous_cpu = None
+_gpu_lock = threading.Lock()
+_gpu_last_check = 0.0
+_gpu_cached = None
+_gpu_note = "Contador de GPU aún no consultado."
+
+
+def _parse_gpu_engine_samples(payload: str) -> float | None:
+    """Return the busiest measured GPU engine, aggregating processes per engine."""
+    try:
+        samples = json.loads(payload)
+    except (TypeError, json.JSONDecodeError):
+        return None
+    if isinstance(samples, dict):
+        samples = [samples]
+    if not isinstance(samples, list):
+        return None
+
+    engines: dict[tuple[str, str, str, str], float] = {}
+    pattern = re.compile(
+        r"luid_([^_]+)_phys_(\d+)_eng_(\d+)_engtype_([^_]+)",
+        re.IGNORECASE,
+    )
+    for sample in samples:
+        if not isinstance(sample, dict):
+            continue
+        match = pattern.search(str(sample.get("InstanceName", "")))
+        if not match:
+            continue
+        try:
+            value = float(sample.get("CookedValue"))
+        except (TypeError, ValueError):
+            continue
+        if value < 0:
+            continue
+        key = match.groups()
+        engines[key] = engines.get(key, 0.0) + value
+    if not engines:
+        return None
+    # Windows exposes one counter per process/engine. The busiest engine is
+    # the closest equivalent to Task Manager's headline GPU engine percentage.
+    return round(min(100.0, max(engines.values())), 1)
+
+
+def _get_gpu_percent() -> tuple[float | None, str]:
+    """Read Windows GPU Engine performance counters, cached to limit overhead."""
+    global _gpu_last_check, _gpu_cached, _gpu_note
+    with _gpu_lock:
+        now = time.monotonic()
+        if now - _gpu_last_check < 10:
+            return _gpu_cached, _gpu_note
+        _gpu_last_check = now
+        script = (
+            "Get-Counter -Counter '\\GPU Engine(*)\\Utilization Percentage' "
+            "-MaxSamples 1 -ErrorAction Stop | "
+            "Select-Object -ExpandProperty CounterSamples | "
+            "Select-Object InstanceName,CookedValue | ConvertTo-Json -Compress"
+        )
+        try:
+            result = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+                capture_output=True, text=True, timeout=4, check=True,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            value = _parse_gpu_engine_samples(result.stdout)
+            if value is None:
+                _gpu_cached = None
+                _gpu_note = "Windows no devolvió contadores de motor GPU utilizables."
+            else:
+                _gpu_cached = value
+                _gpu_note = "GPU medida mediante contadores de motores gráficos de Windows; se muestra el motor con mayor actividad."
+        except (OSError, subprocess.SubprocessError, ValueError):
+            _gpu_cached = None
+            _gpu_note = "Contadores de GPU no disponibles en este Windows."
+        return _gpu_cached, _gpu_note
 
 
 def get_system_metrics() -> dict:
-    """Return CPU and RAM readings on Windows; never invent unavailable GPU data."""
+    """Return measured Windows CPU/RAM/GPU engine metrics without guessing."""
     global _previous_cpu
     if sys.platform != "win32":
         return {
@@ -63,11 +141,12 @@ def get_system_metrics() -> dict:
         gib = 1024 ** 3
         total = memory.ullTotalPhys / gib
         used = (memory.ullTotalPhys - memory.ullAvailPhys) / gib
+        gpu_percent, gpu_note = _get_gpu_percent()
         return {
             "available": True, "cpu_percent": cpu_percent,
             "ram_used_gb": round(used, 2), "ram_total_gb": round(total, 2),
-            "gpu_percent": None,
-            "note": "CPU y RAM medidas por Windows. Uso de GPU no disponible mediante este monitor.",
+            "gpu_percent": gpu_percent,
+            "note": "CPU y RAM medidas por Windows. " + gpu_note,
         }
     except (OSError, AttributeError, ValueError) as exc:
         return {
