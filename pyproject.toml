@@ -4,16 +4,18 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nexora-ai-core"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local-first service foundation for NEXORA AI"
 requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
 local-model = ["llama-cpp-python>=0.3.8"]
+desktop = ["pywebview>=5.4"]
 
 [project.scripts]
 nexora-core = "nexora_core.server:main"
+nexora-desktop = "nexora_core.desktop:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
