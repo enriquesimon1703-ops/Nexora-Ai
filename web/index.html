@@ -65,12 +65,13 @@
           <label for="gpu-layers-input">Capas en GPU (requiere backend compatible)</label>
           <select id="gpu-layers-input">
             <option value="0">0 · Solo CPU</option>
+            <option value="-2">Auto · Según VRAM disponible</option>
             <option value="20">20 · GPU parcial</option>
             <option value="40">40 · GPU parcial</option>
             <option value="80">80 · GPU parcial</option>
             <option value="-1">-1 · Todas las capas posibles</option>
           </select>
-          <small class="settings-hint">En tarjetas AMD de Windows se necesita una compilación de llama.cpp con Vulkan. Si no está disponible, NEXORA avisará y no fingirá usar la GPU. Los cambios de contexto y GPU se aplican al volver a cargar el modelo.</small>
+          <small class="settings-hint">En tarjetas AMD de Windows se necesita una compilación de llama.cpp con Vulkan. Si no está disponible, NEXORA avisará y no fingirá usar la GPU. Auto usa GPU completa solo si el presupuesto disponible deja margen; de lo contrario usa CPU. Para offload parcial, elige un valor manual. Los cambios se aplican al volver a cargar el modelo.</small>
           <div class="diagnostics-card" id="model-diagnostics" aria-live="polite">
             <div class="diagnostics-heading">DIAGNÓSTICO DEL MOTOR</div>
             <div class="diagnostics-grid">
