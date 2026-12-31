@@ -84,3 +84,11 @@
 .media-result-card { min-width: 0; border: 1px solid #30374b; border-radius: 9px; overflow: hidden; background: #101624; }
 .media-result-card img, .media-result-card video { display: block; width: 100%; max-height: 280px; object-fit: contain; background: #080b12; }
 .media-result-card a { display: block; padding: 8px; color: #c9c5ff; font-size: 11px; overflow-wrap: anywhere; }
+
+
+/* Saved image/video workflow profiles */
+.workflow-profile-box{display:grid;gap:8px;padding:12px;border:1px solid #30374b;border-radius:10px;background:#0f1420}
+.workflow-profile-box label{margin:2px 0 0}
+.workflow-profile-box input,.workflow-profile-box select{width:100%;min-width:0;border:1px solid #30374b;border-radius:8px;padding:9px;background:#0c111c;color:#e9edfa;font:inherit;font-size:11px}
+.workflow-profile-actions{display:flex;gap:8px;flex-wrap:wrap}
+.workflow-profile-actions button{flex:1}
