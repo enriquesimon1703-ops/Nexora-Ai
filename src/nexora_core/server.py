@@ -331,8 +331,8 @@ class NexoraHandler(BaseHTTPRequestHandler):
             if isinstance(context_size, bool) or not isinstance(context_size, int) or not 512 <= context_size <= 32768:
                 self._send(400, {"error": {"code": "INVALID_CONTEXT_SIZE", "message": "Context size must be an integer from 512 to 32768."}}, self._cors_headers)
                 return
-            if isinstance(gpu_layers, bool) or not isinstance(gpu_layers, int) or not -1 <= gpu_layers <= 200:
-                self._send(400, {"error": {"code": "INVALID_GPU_LAYERS", "message": "GPU layers must be an integer from -1 to 200."}}, self._cors_headers)
+            if isinstance(gpu_layers, bool) or not isinstance(gpu_layers, int) or not -2 <= gpu_layers <= 200:
+                self._send(400, {"error": {"code": "INVALID_GPU_LAYERS", "message": "GPU layers must be an integer from -2 to 200."}}, self._cors_headers)
                 return
             if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not 0 <= temperature <= 2:
                 self._send(400, {"error": {"code": "INVALID_TEMPERATURE", "message": "Temperature must be between 0 and 2."}}, self._cors_headers)
