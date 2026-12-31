@@ -17,7 +17,7 @@ class DocumentExtractionTests(unittest.TestCase):
 
     def test_rejects_invalid_utf8(self):
         with self.assertRaises(DocumentError):
-            extract_document_text("bad.txt", b"\\xff\\xfe")
+            extract_document_text("bad.txt", b"\xff\xfe")
 
     def test_rejects_oversized_document(self):
         with self.assertRaises(DocumentError):
