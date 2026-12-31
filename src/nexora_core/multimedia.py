@@ -88,19 +88,35 @@ def _replace_prompt(value: Any, prompt: str) -> Any:
     return value
 
 
-def submit_workflow(kind: str, prompt: str, workflow: dict[str, Any]) -> dict[str, Any]:
-    """Queue a caller-provided ComfyUI API workflow with a prompt placeholder."""
+def validate_workflow(kind: str, workflow: dict[str, Any]) -> dict[str, Any]:
+    """Validate the portable API graph before saving or submitting it."""
     if kind not in {"image", "video"}:
         raise MediaEngineError("El tipo debe ser image o video.")
-    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT_CHARS:
-        raise MediaEngineError("La descripción debe contener entre 1 y 4000 caracteres.")
-    if not isinstance(workflow, dict) or not workflow:
-        raise MediaEngineError("Carga un workflow API JSON válido de ComfyUI.")
+    if not isinstance(workflow, dict) or not workflow or len(workflow) > 500:
+        raise MediaEngineError("El workflow debe ser un grafo API JSON con entre 1 y 500 nodos.")
     encoded = json.dumps(workflow, ensure_ascii=False).encode("utf-8")
     if len(encoded) > MAX_WORKFLOW_BYTES:
         raise MediaEngineError("El workflow supera el límite de 2 MB.")
-    if not any("{{PROMPT}}" in item for item in _walk_strings(workflow)):
-        raise MediaEngineError("El workflow debe incluir {{PROMPT}} en el campo de texto positivo.")
+    prompt_nodes = []
+    for node_id, node in workflow.items():
+        if not isinstance(node_id, str) or not node_id or len(node_id) > 64 or not isinstance(node, dict):
+            raise MediaEngineError("El workflow contiene un nodo no válido.")
+        inputs = node.get("inputs")
+        if not isinstance(inputs, dict):
+            raise MediaEngineError("Cada nodo del workflow debe contener un objeto inputs.")
+        if any("{{PROMPT}}" in item for item in _walk_strings(inputs)):
+            prompt_nodes.append(node_id)
+    if not prompt_nodes:
+        raise MediaEngineError("El workflow debe incluir {{PROMPT}} dentro de inputs del prompt positivo.")
+    return {"valid": True, "kind": kind, "nodes": len(workflow),
+            "prompt_nodes": prompt_nodes, "size_bytes": len(encoded)}
+
+
+def submit_workflow(kind: str, prompt: str, workflow: dict[str, Any]) -> dict[str, Any]:
+    """Queue a caller-provided ComfyUI API workflow with a prompt placeholder."""
+    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT_CHARS:
+        raise MediaEngineError("La descripción debe contener entre 1 y 4000 caracteres.")
+    validate_workflow(kind, workflow)
     result = _request("/prompt", {"prompt": _replace_prompt(workflow, prompt.strip())}, timeout=20)
     prompt_id = result.get("prompt_id")
     if not isinstance(prompt_id, str) or not prompt_id or len(prompt_id) > 128:
