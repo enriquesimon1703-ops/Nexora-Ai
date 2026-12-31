@@ -219,6 +219,12 @@ class CoreApiTests(unittest.TestCase):
         self.assertTrue(reopened.delete_memory(saved["id"]))
         self.assertEqual(reopened.list_memories(), [])
 
+    def test_saving_same_memory_twice_does_not_create_duplicates(self):
+        first = self.server.store.add_memory("Prefiero respuestas breves.")
+        second = self.server.store.add_memory("prefiero respuestas breves.")
+        self.assertEqual(first["id"], second["id"])
+        self.assertEqual(len(self.server.store.list_memories()), 1)
+
     def test_memory_rejects_empty_or_oversized_content(self):
         with self.assertRaises(ValueError):
             self.server.store.add_memory("  ")
