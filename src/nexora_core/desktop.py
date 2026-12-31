@@ -13,6 +13,7 @@ from pathlib import Path
 from .model import LlamaCppProvider, configure_provider
 from .server import build_server
 from .storage import default_data_dir
+from .system_metrics import get_system_metrics
 
 
 class QuietStaticHandler(SimpleHTTPRequestHandler):
@@ -197,6 +198,10 @@ class DesktopBridge:
             return {"ok": True, "folder": str(self.models_dir)}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
+
+    def get_system_metrics(self) -> dict:
+        """Return measured local CPU/RAM metrics without guessing GPU usage."""
+        return get_system_metrics()
 
     def get_model_info(self) -> dict:
         provider = getattr(self.core, "model_provider", None)
