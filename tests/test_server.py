@@ -152,6 +152,19 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)["deleted"], True)
 
+    def test_settings_api_persists_and_validates_generation_preferences(self):
+        status, body = self.request("GET", "/api/v1/settings", headers=self.auth_headers())
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["settings"]["temperature"], 0.7)
+        updated = {"temperature": 0.4, "max_tokens": 512, "system_prompt": "Responde como un tutor paciente."}
+        status, body = self.request("POST", "/api/v1/settings", body=json.dumps(updated), headers=self.auth_headers())
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["settings"], updated)
+        self.assertEqual(self.server.store.get_settings(), updated)
+        status, body = self.request("POST", "/api/v1/settings", body=json.dumps({"temperature": 3}), headers=self.auth_headers())
+        self.assertEqual(status, 400)
+        self.assertEqual(json.loads(body)["error"]["code"], "INVALID_TEMPERATURE")
+
     def test_rejects_unapproved_origin(self):
         status, _ = self.request("GET", "/health",
             headers={"Origin": "https://untrusted.example"})
