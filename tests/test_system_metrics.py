@@ -30,20 +30,20 @@ class SystemMetricsTests(unittest.TestCase):
 
     def test_gpu_engine_samples_aggregate_processes_per_engine(self):
         payload = (
-            '[{"InstanceName":"pid_10_luid_0x1_phys_0_eng_2_engtype_3D",'
+            '[{"InstanceName":"pid_10_luid_0x00000000_0x00000001_phys_0_eng_2_engtype_3D",'
             '"CookedValue":25.0},'
-            '{"InstanceName":"pid_20_luid_0x1_phys_0_eng_2_engtype_3D",'
+            '{"InstanceName":"pid_20_luid_0x00000000_0x00000001_phys_0_eng_2_engtype_3D",'
             '"CookedValue":30.0},'
-            '{"InstanceName":"pid_10_luid_0x1_phys_0_eng_3_engtype_Copy",'
+            '{"InstanceName":"pid_10_luid_0x00000000_0x00000001_phys_0_eng_3_engtype_Copy",'
             '"CookedValue":10.0}]'
         )
         self.assertEqual(_parse_gpu_engine_samples(payload), 55.0)
 
     def test_gpu_engine_samples_cap_busy_engine_at_100_percent(self):
         payload = (
-            '[{"InstanceName":"pid_10_luid_0x1_phys_0_eng_2_engtype_3D",'
+            '[{"InstanceName":"pid_10_luid_0x00000000_0x00000001_phys_0_eng_2_engtype_3D",'
             '"CookedValue":75.0},'
-            '{"InstanceName":"pid_20_luid_0x1_phys_0_eng_2_engtype_3D",'
+            '{"InstanceName":"pid_20_luid_0x00000000_0x00000001_phys_0_eng_2_engtype_3D",'
             '"CookedValue":45.0}]'
         )
         self.assertEqual(_parse_gpu_engine_samples(payload), 100.0)
@@ -51,8 +51,8 @@ class SystemMetricsTests(unittest.TestCase):
     def test_gpu_memory_parser_returns_used_budget_and_free_memory(self):
         gib = 1024 ** 3
         payload = json.dumps([
-            {"InstanceName": "luid_0x1_phys_0", "Path": r"\GPU Adapter Memory(luid_0x1_phys_0)\Dedicated Usage", "CookedValue": 4 * gib},
-            {"InstanceName": "luid_0x1_phys_0", "Path": r"\GPU Adapter Memory(luid_0x1_phys_0)\Dedicated Limit", "CookedValue": 12 * gib},
+            {"InstanceName": "luid_0x00000000_0x00000001_phys_0", "Path": r"\GPU Adapter Memory(luid_0x00000000_0x00000001_phys_0)\Dedicated Usage", "CookedValue": 4 * gib},
+            {"InstanceName": "luid_0x00000000_0x00000001_phys_0", "Path": r"\GPU Adapter Memory(luid_0x00000000_0x00000001_phys_0)\Dedicated Limit", "CookedValue": 12 * gib},
         ])
         result = _parse_gpu_memory_samples(payload)
         self.assertEqual(result["used_gb"], 4.0)
@@ -61,7 +61,7 @@ class SystemMetricsTests(unittest.TestCase):
         self.assertEqual(result["available_bytes"], 8 * gib)
 
     def test_gpu_memory_parser_rejects_incomplete_counters(self):
-        payload = json.dumps([{"InstanceName": "luid_0x1_phys_0", "Path": r"\GPU Adapter Memory\Dedicated Usage", "CookedValue": 4}])
+        payload = json.dumps([{"InstanceName": "luid_0x00000000_0x00000001_phys_0", "Path": r"\GPU Adapter Memory\Dedicated Usage", "CookedValue": 4}])
         self.assertIsNone(_parse_gpu_memory_samples(payload))
 
     def test_gpu_engine_samples_reject_unusable_data(self):
