@@ -151,6 +151,43 @@ class CoreApiTests(unittest.TestCase):
             headers={"Authorization": "Bearer test-token-that-is-at-least-32-characters"})
         self.assertEqual(status, 404)
 
+    def test_conversation_backup_round_trip_and_duplicate_safe_import(self):
+        original = self.server.store.create("Respaldo de prueba")
+        self.server.store.add_message(original["id"], "user", "Hola")
+        self.server.store.add_message(original["id"], "assistant", "Respuesta")
+        backup = self.server.store.export_conversations()
+        self.assertEqual(backup["format"], "nexora-conversations")
+        self.assertEqual(backup["version"], 1)
+        restored = ConversationStore(__import__('pathlib').Path(self.temp_dir.name) / "restored.sqlite3")
+        result = restored.import_conversations(backup)
+        self.assertEqual(result, {"imported": 1, "skipped": 0, "messages": 2})
+        self.assertEqual(restored.messages(original["id"])[1]["content"], "Respuesta")
+        repeated = restored.import_conversations(backup)
+        self.assertEqual(repeated, {"imported": 0, "skipped": 1, "messages": 0})
+
+    def test_backup_import_rejects_invalid_data_without_partial_changes(self):
+        invalid = {"format": "nexora-conversations", "version": 1, "conversations": [
+            {"id": "not-a-uuid", "title": "Mal", "created_at": "now", "updated_at": "now", "messages": []}
+        ]}
+        with self.assertRaises(ValueError):
+            self.server.store.import_conversations(invalid)
+        self.assertEqual(self.server.store.list(), [])
+
+    def test_conversation_backup_api_export_and_import(self):
+        conversation = self.server.store.create("API backup")
+        self.server.store.add_message(conversation["id"], "user", "Mensaje exportado")
+        status, body = self.request("GET", "/api/v1/conversations/export",
+            headers={"Authorization": "Bearer test-token-that-is-at-least-32-characters"})
+        self.assertEqual(status, 200)
+        self.assertIn(b"nexora-conversations", body)
+        backup = json.loads(body)
+        self.server.store.delete_conversation(conversation["id"])
+        status, body = self.request("POST", "/api/v1/conversations/import",
+            body=json.dumps(backup), headers=self.auth_headers())
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["result"]["imported"], 1)
+        self.assertEqual(self.server.store.messages(conversation["id"])[0]["content"], "Mensaje exportado")
+
     def test_explicit_memories_persist_and_can_be_deleted(self):
         saved = self.server.store.add_memory("Prefiero respuestas en español.")
         self.assertEqual(self.server.store.list_memories()[0]["id"], saved["id"])
