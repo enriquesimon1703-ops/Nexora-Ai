@@ -15,6 +15,21 @@ function api(path, options = {}) {
     headers: { ...(options.headers || {}), Authorization: "Bearer " + state.token }
   });
 }
+// Búsqueda local del historial: filtra los títulos y las vistas previas ya recibidas.
+const historySearch = document.createElement("input");
+historySearch.type = "search";
+historySearch.id = "history-search";
+historySearch.placeholder = "Buscar conversaciones…";
+historySearch.setAttribute("aria-label", "Buscar conversaciones");
+$("conversation-list").before(historySearch);
+historySearch.addEventListener("input", () => {
+  const query = historySearch.value.trim().toLocaleLowerCase();
+  $("conversation-list").querySelectorAll(".history-row").forEach((row) => {
+    const text = (row.querySelector(".history-item")?.textContent || "") + " " +
+      (row.querySelector(".history-item")?.title || "");
+    row.hidden = !text.toLocaleLowerCase().includes(query);
+  });
+});
 window.nexoraSetDesktopToken = (token) => { state.token = token; checkHealth(); loadConversations(); refreshDesktopModel(); };
 
 async function checkHealth() {
@@ -58,12 +73,63 @@ async function loadConversations() {
     const list = $("conversation-list");
     list.replaceChildren();
     for (const item of data.conversations || []) {
+      const row = document.createElement("div");
+      row.className = "history-row";
       const button = document.createElement("button");
       button.className = "history-item" + (item.id === state.conversationId ? " selected" : "");
       button.textContent = item.title || "Nuevo chat";
       button.title = item.preview || item.title || "Conversación";
       button.addEventListener("click", () => openConversation(item.id));
-      list.append(button);
+      const actions = document.createElement("div");
+      actions.className = "history-actions";
+      const rename = document.createElement("button");
+      rename.type = "button";
+      rename.textContent = "✎";
+      rename.title = "Cambiar nombre";
+      rename.setAttribute("aria-label", "Cambiar nombre");
+      rename.addEventListener("click", async () => {
+        const title = window.prompt("Nuevo nombre para esta conversación:", item.title || "");
+        if (title === null) return;
+        if (!title.trim() || title.trim().length > 80) {
+          window.alert("El nombre debe tener entre 1 y 80 caracteres.");
+          return;
+        }
+        rename.disabled = true;
+        try {
+          const result = await api("/api/v1/conversations/" + encodeURIComponent(item.id) + "/rename", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ title: title.trim() })
+          });
+          const payload = await result.json();
+          if (!result.ok) throw new Error(payload.error?.message || "No se pudo cambiar el nombre.");
+          await loadConversations();
+        } catch (error) { window.alert(error.message); }
+        finally { rename.disabled = false; }
+      });
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "×";
+      remove.title = "Eliminar conversación";
+      remove.setAttribute("aria-label", "Eliminar conversación");
+      remove.addEventListener("click", async () => {
+        if (!window.confirm("¿Eliminar esta conversación y todos sus mensajes? Esta acción no se puede deshacer.")) return;
+        remove.disabled = true;
+        try {
+          const result = await api("/api/v1/conversations/" + encodeURIComponent(item.id), { method: "DELETE" });
+          const payload = await result.json();
+          if (!result.ok) throw new Error(payload.error?.message || "No se pudo eliminar.");
+          if (state.conversationId === item.id) {
+            state.conversationId = null;
+            $("messages").replaceChildren();
+            $("messages").classList.add("hidden");
+            $("welcome").classList.remove("hidden");
+          }
+          await loadConversations();
+        } catch (error) { window.alert(error.message); remove.disabled = false; }
+      });
+      actions.append(rename, remove);
+      row.append(button, actions);
+      list.append(row);
     }
   } catch { /* The local service may be starting. */ }
 }
