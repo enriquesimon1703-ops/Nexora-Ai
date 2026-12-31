@@ -46,3 +46,6 @@
 
 /* Conversation backup controls */
 #backup-export:disabled,#backup-import:disabled{opacity:.55;cursor:wait}
+
+
+.settings-hint{display:block;color:#8994aa;font-size:10px;line-height:1.6;margin:10px 0 4px;padding:10px 11px;border:1px solid #293247;border-radius:9px;background:#101624}.memory-form select{width:100%;background:#0c111c;border:1px solid #30374b;border-radius:8px;padding:10px;color:#e9edfa;font:inherit;font-size:11px;outline:none}.memory-form select:focus{border-color:#746bd0}
