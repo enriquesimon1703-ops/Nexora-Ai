@@ -10,7 +10,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .model import LlamaCppProvider
+from .model import LlamaCppProvider, configure_provider
 from .server import build_server
 from .storage import default_data_dir
 
@@ -44,17 +44,37 @@ class DesktopBridge:
         try:
             with self._lock:
                 provider = LlamaCppProvider(str(model_path), 4096)
-                self.core.model_provider = provider
-                self.core.model_error = None
+                configure_provider(provider, self.core.store.get_settings())
                 self.config_path.parent.mkdir(parents=True, exist_ok=True)
                 temporary = self.config_path.with_suffix(".tmp")
                 temporary.write_text(json.dumps({"model_path": str(model_path)}), encoding="utf-8")
                 temporary.replace(self.config_path)
+                self.core.model_provider = provider
+                self.core.model_error = None
             return {"ok": True, "name": model_path.name}
         except Exception as exc:
-            self.core.model_provider = None
-            self.core.model_error = str(exc)
             return {"ok": False, "error": str(exc)}
+
+    def get_model_info(self) -> dict:
+        provider = getattr(self.core, "model_provider", None)
+        if provider is None:
+            return {"ready": False, "name": None}
+        try:
+            config = json.loads(self.config_path.read_text(encoding="utf-8"))
+            name = Path(config.get("model_path", "")).name or "Modelo local"
+        except (OSError, json.JSONDecodeError, TypeError):
+            name = "Modelo local"
+        return {"ready": True, "name": name}
+
+    def unload_model(self) -> dict:
+        with self._lock:
+            self.core.model_provider = None
+            self.core.model_error = None
+            try:
+                self.config_path.unlink(missing_ok=True)
+            except OSError as exc:
+                return {"ok": False, "error": str(exc)}
+        return {"ok": True}
 
 
 def _load_saved_model(core) -> None:
@@ -65,7 +85,9 @@ def _load_saved_model(core) -> None:
         config = json.loads(config_path.read_text(encoding="utf-8"))
         model_path = config.get("model_path")
         if isinstance(model_path, str) and model_path:
-            core.model_provider = LlamaCppProvider(model_path, 4096)
+            provider = LlamaCppProvider(model_path, 4096)
+            configure_provider(provider, core.store.get_settings())
+            core.model_provider = provider
             core.model_error = None
     except Exception as exc:
         core.model_provider = None
