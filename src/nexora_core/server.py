@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import urlparse
 
-from .model import load_model_from_env
+from .model import configure_provider, load_model_from_env
 from .storage import ConversationStore
 
 MAX_BODY_BYTES = 64 * 1024
@@ -192,9 +192,7 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 return
             settings = self.server.store.save_settings({"temperature": float(temperature), "max_tokens": max_tokens, "system_prompt": system_prompt.strip()})
             provider = getattr(self.server, "model_provider", None)
-            if provider is not None and hasattr(provider, "temperature"):
-                provider.temperature = settings["temperature"]
-                provider.max_tokens = settings["max_tokens"]
+            configure_provider(provider, settings)
             self._send(200, {"settings": settings}, self._cors_headers)
             return
         if path == "/api/v1/memories":
@@ -289,9 +287,7 @@ def build_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServ
     server.model_error = model_error
     server.store = ConversationStore()
     settings = server.store.get_settings()
-    if provider is not None and hasattr(provider, "temperature"):
-        provider.temperature = settings["temperature"]
-        provider.max_tokens = settings["max_tokens"]
+    configure_provider(provider, settings)
     return server
 
 
