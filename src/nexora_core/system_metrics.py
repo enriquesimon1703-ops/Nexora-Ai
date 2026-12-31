@@ -119,7 +119,7 @@ def _parse_gpu_memory_samples(payload: str) -> dict | None:
     for sample in samples:
         if not isinstance(sample, dict):
             continue
-        match = re.search(r"(luid_[^_]+_phys_\\d+)", str(sample.get("InstanceName", "")), re.IGNORECASE)
+        match = re.search(r"(luid_[^_]+_phys_\d+)", str(sample.get("InstanceName", "")), re.IGNORECASE)
         if not match:
             continue
         try:
@@ -158,7 +158,7 @@ def get_gpu_memory_info() -> dict:
             return dict(_gpu_mem_cached)
         _gpu_mem_last_check = now
         script = (
-            "$c = @('\\\\GPU Adapter Memory(*)\\\\Dedicated Usage', '\\\\GPU Adapter Memory(*)\\\\Dedicated Limit'); "
+            "$c = @('\\GPU Adapter Memory(*)\\\\Dedicated Usage', '\\GPU Adapter Memory(*)\\\\Dedicated Limit'); "
             "Get-Counter -Counter $c -MaxSamples 1 -ErrorAction Stop | "
             "Select-Object -ExpandProperty CounterSamples | "
             "Select-Object InstanceName,Path,CookedValue | ConvertTo-Json -Compress"
