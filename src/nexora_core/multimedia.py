@@ -154,7 +154,7 @@ def _queue_position(job_id: str) -> dict[str, Any]:
 
 def validate_media_preset(kind: str, settings: dict[str, Any]) -> dict[str, Any]:
     """Validate descriptive preferences without editing workflow nodes."""
-    if kind not in {"image", "video"} or not isinstance(settings, dict):
+    if not isinstance(kind, str) or kind not in {"image", "video"} or not isinstance(settings, dict):
         raise MediaEngineError("Preset multimedia no válido.")
     allowed = {"aspect_ratio", "width", "height", "steps", "cfg", "sampler", "seed"}
     if kind == "video":
@@ -162,7 +162,7 @@ def validate_media_preset(kind: str, settings: dict[str, Any]) -> dict[str, Any]
     if set(settings) - allowed:
         raise MediaEngineError("El preset contiene parámetros desconocidos.")
     ratio = settings.get("aspect_ratio", "16:9")
-    if ratio not in {"1:1", "4:3", "3:2", "16:9", "9:16", "21:9"}:
+    if not isinstance(ratio, str) or ratio not in {"1:1", "4:3", "3:2", "16:9", "9:16", "21:9"}:
         raise MediaEngineError("Relación de aspecto no permitida.")
     clean: dict[str, Any] = {"aspect_ratio": ratio}
     for key in ("width", "height"):
