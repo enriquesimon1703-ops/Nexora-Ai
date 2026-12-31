@@ -15,6 +15,64 @@ function api(path, options = {}) {
     headers: { ...(options.headers || {}), Authorization: "Bearer " + state.token }
   });
 }
+// Exportar e importar copias JSON de conversaciones. La importación combina sin sobrescribir chats existentes.
+$("backup-export").addEventListener("click", async () => {
+  if (!state.token) { showConnection(); $("connection-message").textContent = "Conecta NEXORA Core para exportar tus conversaciones."; return; }
+  const button = $("backup-export");
+  button.disabled = true;
+  try {
+    const response = await api("/api/v1/conversations/export", { cache: "no-store" });
+    if (!response.ok) {
+      let detail = "No se pudo crear la copia.";
+      try { detail = (await response.json()).error?.message || detail; } catch {}
+      throw new Error(detail);
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "nexora-conversations-backup.json";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    window.alert("Copia de conversaciones exportada.");
+  } catch (error) { window.alert(error.message); }
+  finally { button.disabled = false; }
+});
+$("backup-import").addEventListener("click", () => {
+  if (!state.token) { showConnection(); $("connection-message").textContent = "Conecta NEXORA Core para importar una copia."; return; }
+  $("backup-file").click();
+});
+$("backup-file").addEventListener("change", async () => {
+  const file = $("backup-file").files?.[0];
+  if (!file) return;
+  if (file.size > 10 * 1024 * 1024) {
+    window.alert("La copia supera el límite de 10 MB.");
+    $("backup-file").value = "";
+    return;
+  }
+  if (!window.confirm("Se combinarán las conversaciones de esta copia con las que ya tienes. Las conversaciones existentes no se sobrescribirán. ¿Continuar?")) {
+    $("backup-file").value = "";
+    return;
+  }
+  const button = $("backup-import");
+  button.disabled = true;
+  try {
+    const backup = JSON.parse(await file.text());
+    const response = await api("/api/v1/conversations/import", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(backup)
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.message || "No se pudo importar la copia.");
+    await loadConversations();
+    const result = payload.result || {};
+    window.alert("Importación terminada. Conversaciones añadidas: " + result.imported +
+      ". Omitidas por existir ya: " + result.skipped + ". Mensajes recuperados: " + result.messages + ".");
+  } catch (error) { window.alert(error.message || "El archivo no es una copia JSON válida."); }
+  finally { button.disabled = false; $("backup-file").value = ""; }
+});
 // Búsqueda local del historial: filtra los títulos y las vistas previas ya recibidas.
 const historySearch = document.createElement("input");
 historySearch.type = "search";
