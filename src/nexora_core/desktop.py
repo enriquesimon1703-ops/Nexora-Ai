@@ -197,47 +197,78 @@ def _web_directory() -> Path:
     return Path(__file__).resolve().parents[2] / "web"
 
 
+def _stop_server(server, thread: threading.Thread | None) -> None:
+    """Stop a serving HTTP server and release its socket, including partial startup."""
+    if server is None:
+        return
+    try:
+        if thread is not None and thread.is_alive():
+            server.shutdown()
+            thread.join(timeout=5)
+    finally:
+        server.server_close()
+
+
+def _stop_local_servers(core, core_thread, web_server=None, web_thread=None) -> None:
+    """Release both localhost listeners even when desktop startup fails midway."""
+    _stop_server(web_server, web_thread)
+    _stop_server(core, core_thread)
+
+
 def main() -> None:
     try:
         import webview
     except ImportError as exc:
         raise SystemExit('Desktop dependencies missing. Install with: pip install -e ".[desktop,local-model]"') from exc
 
+    web_dir = _web_directory()
+    if not (web_dir / "index.html").is_file():
+        raise SystemExit("NEXORA web interface was not found in this installation.")
+
     token = secrets.token_urlsafe(40)
     os.environ["NEXORA_LOCAL_TOKEN"] = token
     os.environ["NEXORA_ALLOWED_ORIGIN"] = "http://127.0.0.1:5173"
-    core = build_server()
-    _load_saved_model(core)
-    core_thread = threading.Thread(target=core.serve_forever, daemon=True)
-    core_thread.start()
 
-    web_dir = _web_directory()
-    if not (web_dir / "index.html").is_file():
-        core.shutdown()
-        core.server_close()
-        raise SystemExit("NEXORA web interface was not found in this installation.")
-    handler = partial(QuietStaticHandler, directory=str(web_dir))
-    web_server = ThreadingHTTPServer(("127.0.0.1", 5173), handler)
-    web_thread = threading.Thread(target=web_server.serve_forever, daemon=True)
-    web_thread.start()
-
-    bridge = DesktopBridge(core)
-    window = webview.create_window(
-        "NEXORA AI", "http://127.0.0.1:5173",
-        width=1280, height=820, min_size=(900, 620), js_api=bridge,
-    )
-
-    def provide_token() -> None:
-        window.evaluate_js("window.nexoraSetDesktopToken(" + json.dumps(token) + ")")
-
-    window.events.loaded += provide_token
+    core = None
+    core_thread = None
+    web_server = None
+    web_thread = None
     try:
+        try:
+            core = build_server()
+        except OSError as exc:
+            raise SystemExit(
+                "No se pudo iniciar NEXORA Core en 127.0.0.1:8765. "
+                "Comprueba si otra instancia de NEXORA está abierta o si el puerto está ocupado."
+            ) from exc
+        _load_saved_model(core)
+        core_thread = threading.Thread(target=core.serve_forever, name="nexora-core-http", daemon=True)
+        core_thread.start()
+
+        handler = partial(QuietStaticHandler, directory=str(web_dir))
+        try:
+            web_server = ThreadingHTTPServer(("127.0.0.1", 5173), handler)
+        except OSError as exc:
+            raise SystemExit(
+                "No se pudo iniciar la interfaz en 127.0.0.1:5173. "
+                "Cierra la aplicación que esté usando ese puerto e inténtalo de nuevo."
+            ) from exc
+        web_thread = threading.Thread(target=web_server.serve_forever, name="nexora-web-http", daemon=True)
+        web_thread.start()
+
+        bridge = DesktopBridge(core)
+        window = webview.create_window(
+            "NEXORA AI", "http://127.0.0.1:5173",
+            width=1280, height=820, min_size=(900, 620), js_api=bridge,
+        )
+
+        def provide_token() -> None:
+            window.evaluate_js("window.nexoraSetDesktopToken(" + json.dumps(token) + ")")
+
+        window.events.loaded += provide_token
         webview.start()
     finally:
-        web_server.shutdown()
-        web_server.server_close()
-        core.shutdown()
-        core.server_close()
+        _stop_local_servers(core, core_thread, web_server, web_thread)
 
 
 if __name__ == "__main__":
