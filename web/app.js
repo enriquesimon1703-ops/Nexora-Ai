@@ -120,6 +120,101 @@ async function sendMessage(raw) {
     $("chat-area").scrollTop = $("chat-area").scrollHeight;
   }
 }
+async function refreshModelLibrary() {
+  const list = $("library-list");
+  if (!window.pywebview?.api?.list_models) {
+    list.replaceChildren();
+    const note = document.createElement("p");
+    note.className = "empty-memory";
+    note.textContent = "La biblioteca de modelos está disponible en la aplicación de escritorio NEXORA AI para Windows.";
+    list.append(note);
+    return;
+  }
+  list.replaceChildren();
+  const loading = document.createElement("p");
+  loading.className = "empty-memory";
+  loading.textContent = "Buscando archivos GGUF…";
+  list.append(loading);
+  try {
+    const result = await window.pywebview.api.list_models();
+    list.replaceChildren();
+    if (!result.ok) throw new Error(result.error || "No se pudo leer la biblioteca.");
+    $("library-folder").textContent = result.folder;
+    if (!result.models.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-memory";
+      empty.textContent = "No hay modelos GGUF todavía. Pulsa Abrir carpeta y copia allí tus archivos .gguf.";
+      list.append(empty);
+      return;
+    }
+    for (const model of result.models) {
+      const item = document.createElement("div");
+      item.className = "library-item";
+      const details = document.createElement("div");
+      details.className = "library-details";
+      const name = document.createElement("b");
+      name.textContent = model.name;
+      const size = document.createElement("small");
+      const bytes = Number(model.size_bytes) || 0;
+      size.textContent = bytes >= 1024 ** 3
+        ? (bytes / 1024 ** 3).toFixed(2) + " GB"
+        : (bytes / 1024 ** 2).toFixed(1) + " MB";
+      details.append(name, size);
+      item.append(details);
+      if (model.active) {
+        const active = document.createElement("span");
+        active.className = "library-active";
+        active.textContent = "En uso";
+        item.append(active);
+      } else {
+        const load = document.createElement("button");
+        load.className = "primary small";
+        load.type = "button";
+        load.textContent = "Cargar";
+        load.addEventListener("click", async () => {
+          load.disabled = true;
+          load.textContent = "Cargando…";
+          try {
+            const loaded = await window.pywebview.api.load_library_model(model.name);
+            if (!loaded.ok) throw new Error(loaded.error || "No se pudo cargar el modelo.");
+            addMessage("assistant", "Modelo cargado desde la biblioteca: " + loaded.name + ".");
+            await refreshDesktopModel();
+            await refreshModelLibrary();
+          } catch (error) {
+            addMessage("assistant", error.message, true);
+            load.disabled = false;
+            load.textContent = "Cargar";
+          }
+        });
+        item.append(load);
+      }
+      list.append(item);
+    }
+  } catch (error) {
+    list.replaceChildren();
+    const note = document.createElement("p");
+    note.className = "empty-memory";
+    note.textContent = error.message || "Error al consultar la biblioteca.";
+    list.append(note);
+  }
+}
+$("library-toggle").addEventListener("click", () => {
+  $("library-panel").classList.remove("hidden");
+  refreshModelLibrary();
+});
+$("close-library").addEventListener("click", () => $("library-panel").classList.add("hidden"));
+$("refresh-library").addEventListener("click", refreshModelLibrary);
+$("open-library-folder").addEventListener("click", async () => {
+  if (!window.pywebview?.api?.open_models_folder) {
+    addMessage("assistant", "Abrir la carpeta de modelos está disponible en la aplicación de escritorio.");
+    return;
+  }
+  const result = await window.pywebview.api.open_models_folder();
+  if (!result.ok) addMessage("assistant", result.error || "No se pudo abrir la carpeta.", true);
+  else $("library-folder").textContent = result.folder;
+});
+window.addEventListener("pywebviewready", refreshModelLibrary);
+
 async function refreshDesktopModel() {
   if (!window.pywebview?.api?.get_model_info) return;
   try {
