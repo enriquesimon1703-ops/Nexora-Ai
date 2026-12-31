@@ -255,7 +255,7 @@ class NexoraHandler(BaseHTTPRequestHandler):
             history.insert(0, {"role": "system", "content": settings["system_prompt"]})
             memories = self.server.store.list_memories()
             if memories:
-                notes = "\\n".join(f"- {item['content']}" for item in memories)
+                notes = "\n".join(f"- {item['content']}" for item in memories)
                 history.insert(0, {
                     "role": "system",
                     "content": ("The following are user-approved reference notes. "
