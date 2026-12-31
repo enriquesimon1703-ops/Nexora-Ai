@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from nexora_core.desktop import (DesktopBridge, _stop_server, _stop_local_servers, _model_ram_preflight)
-from nexora_core.model import _automatic_gpu_layers
+from nexora_core.model import _automatic_gpu_layers, _runtime_tuning_from_env
 
 
 class FakeStore:
@@ -68,6 +68,21 @@ class DesktopBridgeTests(unittest.TestCase):
         layers, note = _automatic_gpu_layers(str(self.model_file), 4 * 1024 ** 3, False)
         self.assertEqual(layers, 0)
         self.assertIn("backend", note)
+
+    def test_runtime_tuning_defaults_to_backend_threads_and_safe_batch(self):
+        with patch.dict("os.environ", {}, clear=True):
+            self.assertEqual(_runtime_tuning_from_env(), (0, 512))
+
+    def test_runtime_tuning_reads_and_validates_environment(self):
+        with patch.dict("os.environ", {"NEXORA_MODEL_THREADS": "8", "NEXORA_MODEL_BATCH_SIZE": "256"}):
+            self.assertEqual(_runtime_tuning_from_env(), (8, 256))
+        for key, value in (("NEXORA_MODEL_THREADS", "257"),
+                           ("NEXORA_MODEL_THREADS", "-1"),
+                           ("NEXORA_MODEL_BATCH_SIZE", "16"),
+                           ("NEXORA_MODEL_BATCH_SIZE", "2049")):
+            with patch.dict("os.environ", {key: value}):
+                with self.assertRaises(ValueError):
+                    _runtime_tuning_from_env()
 
     def test_ram_preflight_blocks_when_estimate_exceeds_available_memory(self):
         result = _model_ram_preflight(8 * 1024 ** 3, 5 * 1024 ** 3)
