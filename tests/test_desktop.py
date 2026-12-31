@@ -139,7 +139,13 @@ class DesktopBridgeTests(unittest.TestCase):
             json.dumps({"model_path": str(self.model_file)}), encoding="utf-8"
         )
         result = self.bridge.get_model_info()
-        self.assertEqual(result, {"ready": True, "name": "test-model.gguf"})
+        self.assertEqual(result, {
+            "ready": True,
+            "name": "test-model.gguf",
+            "context_size": 4096,
+            "gpu_layers": 0,
+            "gpu_offload_supported": False,
+        })
         self.assertNotIn(str(self.temp_dir.name), json.dumps(result))
 
 
