@@ -82,7 +82,7 @@ async function openConversation(id) {
   } catch { addMessage("assistant", "No se pudo cargar esta conversación.", true); }
 }
 async function sendMessage(raw) {
-  const message = raw.trim();
+  const message = raw.trim() || (state.documentFile ? "Resume el documento y destaca sus puntos importantes." : "");
   if (!message || state.busy) return;
   if (!state.token) {
     showConnection();
