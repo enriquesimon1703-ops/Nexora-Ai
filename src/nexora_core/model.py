@@ -22,6 +22,24 @@ def _gpu_layers_from_env() -> int:
     return layers
 
 
+def _automatic_gpu_layers(model_path: str, available_vram_bytes: int | None,
+                          backend_supported: bool) -> tuple[int, str]:
+    """Use full offload only when a conservative whole-model VRAM fit is plausible."""
+    if not backend_supported:
+        return 0, "GPU automática: backend sin aceleración compatible; se usará CPU."
+    if available_vram_bytes is None:
+        return 0, "GPU automática: VRAM no medible; se usará CPU por seguridad."
+    try:
+        model_bytes = Path(model_path).expanduser().stat().st_size
+    except OSError:
+        return 0, "GPU automática: no se pudo medir el modelo; se usará CPU."
+    # Reserve 2 GiB for runtime, context/KV cache, desktop compositor and driver.
+    required = int(model_bytes * 1.10) + 2 * 1024 ** 3
+    if available_vram_bytes < required:
+        return 0, ("GPU automática: VRAM libre insuficiente para una carga completa "
+                   "con margen; se usará CPU. Puedes elegir offload parcial manual.")
+    return -1, "GPU automática: presupuesto suficiente; se solicitaron todas las capas al backend."
+
 class LlamaCppProvider:
     def __init__(self, model_path: str, context_size: int = 4096, gpu_layers: int | None = None) -> None:
         try:
@@ -35,8 +53,8 @@ class LlamaCppProvider:
         if not path.is_file():
             raise RuntimeError(f"Model file does not exist: {path}")
         selected_gpu_layers = _gpu_layers_from_env() if gpu_layers is None else gpu_layers
-        if isinstance(selected_gpu_layers, bool) or not isinstance(selected_gpu_layers, int) or not -1 <= selected_gpu_layers <= 200:
-            raise ValueError("gpu_layers must be an integer from -1 to 200.")
+        if isinstance(selected_gpu_layers, bool) or not isinstance(selected_gpu_layers, int) or not -2 <= selected_gpu_layers <= 200:
+            raise ValueError("gpu_layers must be an integer from -2 to 200.")
         self.gpu_offload_supported = bool(
             callable(getattr(llama_cpp, "llama_supports_gpu_offload", None))
             and llama_cpp.llama_supports_gpu_offload()
@@ -45,6 +63,15 @@ class LlamaCppProvider:
             raise RuntimeError(
                 "Este paquete de llama.cpp no tiene aceleración GPU disponible. "
                 "Instala una compilación con backend Vulkan para AMD o usa 0 capas (CPU)."
+            )
+        self.gpu_layers_requested = selected_gpu_layers
+        self.gpu_layer_strategy = "Configuración manual."
+        if selected_gpu_layers == -2:
+            from .system_metrics import get_gpu_memory_info
+            memory = get_gpu_memory_info()
+            available = memory.get("available_bytes") if memory.get("available") else None
+            selected_gpu_layers, self.gpu_layer_strategy = _automatic_gpu_layers(
+                str(path), available, self.gpu_offload_supported
             )
         self.context_size = context_size
         self._model = Llama(
