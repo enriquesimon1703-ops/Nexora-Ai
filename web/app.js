@@ -774,3 +774,67 @@ window.addEventListener("pywebviewready", () => {
   window.setInterval(refreshHardwareMetrics, 2500);
 });
 
+
+
+// Estudio multimedia local: el usuario aporta el workflow API de ComfyUI.
+(function setupMediaStudio() {
+  const button = $("media-generate");
+  if (!button) return;
+  const message = $("media-message");
+  const setMessage = (value) => { message.textContent = value; };
+  $("media-workflow").addEventListener("change", () => {
+    const file = $("media-workflow").files?.[0];
+    if (file && file.size > 2 * 1024 * 1024) {
+      $("media-workflow").value = "";
+      setMessage("El workflow supera el límite de 2 MB.");
+    } else if (file) setMessage("Workflow seleccionado: " + file.name);
+  });
+  button.addEventListener("click", async () => {
+    if (!state.token) { showConnection(); setMessage("Conecta primero NEXORA Core."); return; }
+    const prompt = $("media-prompt").value.trim();
+    const file = $("media-workflow").files?.[0];
+    if (!prompt || !file) { setMessage("Escribe una descripción y selecciona un workflow JSON."); return; }
+    if (file.size > 2 * 1024 * 1024) { setMessage("El workflow supera el límite de 2 MB."); return; }
+    button.disabled = true;
+    setMessage("Leyendo workflow y conectando con ComfyUI local…");
+    try {
+      const workflow = JSON.parse(await file.text());
+      const response = await api("/api/v1/media/jobs", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: $("media-kind").value, prompt, workflow })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message || "No se pudo enviar la tarea.");
+      const jobId = data.job.job_id;
+      setMessage("Tarea enviada a ComfyUI. ID: " + jobId + ". Consultando resultado…");
+      const started = Date.now();
+      const poll = async () => {
+        try {
+          if (Date.now() - started > 10 * 60 * 1000) {
+            setMessage("La tarea sigue sin confirmación tras 10 minutos. Comprueba la cola y el historial de ComfyUI.");
+            return;
+          }
+          const statusResponse = await api("/api/v1/media/jobs/" + encodeURIComponent(jobId), { cache: "no-store" });
+          const statusData = await statusResponse.json();
+          if (!statusResponse.ok) throw new Error(statusData.error?.message || "No se pudo consultar la tarea.");
+          const job = statusData.job;
+          if (job.status === "completed") {
+            const names = (job.outputs || []).map(item => item.filename).filter(Boolean);
+            setMessage(names.length ? "Generación terminada. Archivos: " + names.join(", ") + ". Los resultados están en la carpeta de salida de ComfyUI." : "ComfyUI marcó la tarea como terminada. Revisa su historial de salida.");
+            return;
+          }
+          if (job.status === "error" || job.status === "failed") {
+            setMessage("ComfyUI informó un error. Revisa el registro de esa tarea en ComfyUI.");
+            return;
+          }
+          window.setTimeout(poll, 2500);
+        } catch (error) { setMessage(error.message); }
+        finally { if (Date.now() - started > 10 * 60 * 1000) button.disabled = false; }
+      };
+      window.setTimeout(poll, 1500);
+    } catch (error) {
+      setMessage(error.message || "No se pudo procesar el workflow.");
+      button.disabled = false;
+    }
+  });
+})();
