@@ -131,6 +131,9 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if path == "/api/v1/memories":
             self._send(200, {"memories": self.server.store.list_memories()}, self._cors_headers)
             return
+        if path == "/api/v1/settings":
+            self._send(200, {"settings": self.server.store.get_settings()}, self._cors_headers)
+            return
         if path == "/api/v1/conversations":
             self._send(200, {"conversations": self.server.store.list()}, self._cors_headers)
             return
@@ -170,6 +173,30 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if not self._authorized():
             return
         path = urlparse(self.path).path
+        if path == "/api/v1/settings":
+            payload = self._read_json()
+            if payload is None:
+                return
+            current = self.server.store.get_settings()
+            temperature = payload.get("temperature", current["temperature"])
+            max_tokens = payload.get("max_tokens", current["max_tokens"])
+            system_prompt = payload.get("system_prompt", current["system_prompt"])
+            if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not 0 <= temperature <= 2:
+                self._send(400, {"error": {"code": "INVALID_TEMPERATURE", "message": "Temperature must be between 0 and 2."}}, self._cors_headers)
+                return
+            if isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or not 16 <= max_tokens <= 8192:
+                self._send(400, {"error": {"code": "INVALID_MAX_TOKENS", "message": "Max tokens must be an integer from 16 to 8192."}}, self._cors_headers)
+                return
+            if not isinstance(system_prompt, str) or not system_prompt.strip() or len(system_prompt) > 4000:
+                self._send(400, {"error": {"code": "INVALID_SYSTEM_PROMPT", "message": "Personality instructions must contain 1 to 4000 characters."}}, self._cors_headers)
+                return
+            settings = self.server.store.save_settings({"temperature": float(temperature), "max_tokens": max_tokens, "system_prompt": system_prompt.strip()})
+            provider = getattr(self.server, "model_provider", None)
+            if provider is not None and hasattr(provider, "temperature"):
+                provider.temperature = settings["temperature"]
+                provider.max_tokens = settings["max_tokens"]
+            self._send(200, {"settings": settings}, self._cors_headers)
+            return
         if path == "/api/v1/memories":
             payload = self._read_json()
             if payload is None:
@@ -224,6 +251,8 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 raise KeyError(conversation_id)
             history = [{"role": item["role"], "content": item["content"]}
                        for item in previous[-MAX_HISTORY_MESSAGES:]]
+            settings = self.server.store.get_settings()
+            history.insert(0, {"role": "system", "content": settings["system_prompt"]})
             memories = self.server.store.list_memories()
             if memories:
                 notes = "\\n".join(f"- {item['content']}" for item in memories)
