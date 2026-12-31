@@ -1,8 +1,4 @@
-"""Minimal, fail-closed local HTTP service for NEXORA AI.
-
-The service deliberately does not fabricate model responses. Until a model
-adapter is configured, chat requests return MODEL_NOT_CONFIGURED.
-"""
+"""Minimal, fail-closed local HTTP service for NEXORA AI."""
 from __future__ import annotations
 
 import hmac
@@ -11,6 +7,8 @@ import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import urlparse
+
+from .model import load_model_from_env
 
 MAX_BODY_BYTES = 64 * 1024
 ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
@@ -21,7 +19,7 @@ def _json_bytes(value: dict[str, Any]) -> bytes:
 
 
 class NexoraHandler(BaseHTTPRequestHandler):
-    server_version = "NEXORA-Core/0.1"
+    server_version = "NEXORA-Core/0.2"
 
     def log_message(self, fmt: str, *args: Any) -> None:
         # Avoid logging request bodies, authorization headers, or user prompts.
@@ -77,6 +75,15 @@ class NexoraHandler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def _model_state(self) -> dict[str, Any]:
+        provider = getattr(self.server, "model_provider", None)
+        error = getattr(self.server, "model_error", None)
+        if provider is not None:
+            return {"status": "ready", "ready": True, "provider": "llama.cpp"}
+        if error:
+            return {"status": "error", "ready": False, "error": error}
+        return {"status": "not_configured", "ready": False}
+
     def do_OPTIONS(self) -> None:
         if not self._safe_request():
             return
@@ -95,8 +102,8 @@ class NexoraHandler(BaseHTTPRequestHandler):
             self._send(200, {
                 "service": "nexora-core",
                 "status": "ok",
-                "version": "0.1.0",
-                "model": {"status": "not_configured", "ready": False},
+                "version": "0.2.0",
+                "model": self._model_state(),
             }, self._cors_headers)
             return
         if path == "/api/v1/status":
@@ -105,7 +112,7 @@ class NexoraHandler(BaseHTTPRequestHandler):
             self._send(200, {
                 "service": "nexora-core",
                 "status": "ok",
-                "model": {"status": "not_configured", "ready": False},
+                "model": self._model_state(),
                 "cloud_fallback": False,
             }, self._cors_headers)
             return
@@ -143,13 +150,30 @@ class NexoraHandler(BaseHTTPRequestHandler):
             self._send(400, {"error": {"code": "INVALID_MESSAGE", "message": "Message must contain 1 to 12000 characters."}}, self._cors_headers)
             return
 
-        # Fail closed: no model adapter is installed in this first milestone.
-        self._send(503, {
-            "error": {
-                "code": "MODEL_NOT_CONFIGURED",
-                "message": "No local language model is configured. NEXORA will not generate a simulated answer or use cloud fallback.",
-            },
-            "model": {"ready": False},
+        provider = getattr(self.server, "model_provider", None)
+        if provider is None:
+            state = self._model_state()
+            code = "MODEL_INITIALIZATION_FAILED" if state["status"] == "error" else "MODEL_NOT_CONFIGURED"
+            self._send(503, {
+                "error": {
+                    "code": code,
+                    "message": state.get("error", "No local language model is configured. Set NEXORA_MODEL_PATH to a local GGUF file. Cloud fallback is disabled."),
+                },
+                "model": {"ready": False},
+            }, self._cors_headers)
+            return
+        try:
+            answer = provider.generate(message)
+        except Exception:
+            self._send(502, {
+                "error": {"code": "LOCAL_MODEL_ERROR", "message": "The local model could not complete this request."},
+                "model": {"ready": True},
+            }, self._cors_headers)
+            return
+        self._send(200, {
+            "message": answer,
+            "model": {"provider": "llama.cpp", "ready": True},
+            "cloud_fallback": False,
         }, self._cors_headers)
 
 
@@ -161,8 +185,17 @@ def main() -> None:
     if host not in {"127.0.0.1", "localhost"}:
         raise SystemExit("For safety, NEXORA core may only bind to localhost.")
     port = int(os.environ.get("NEXORA_PORT", "8765"))
+    provider, model_error = load_model_from_env()
     server = ThreadingHTTPServer((host, port), NexoraHandler)
+    server.model_provider = provider
+    server.model_error = model_error
     print(f"NEXORA Core listening on http://{host}:{port}")
+    if model_error:
+        print(f"Local model initialization failed: {model_error}")
+    elif provider:
+        print("Local GGUF model loaded with llama.cpp.")
+    else:
+        print("No local model configured; chat remains disabled.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
