@@ -72,6 +72,46 @@ class MultimediaBridgeTests(unittest.TestCase):
             with self.assertRaises(multimedia.MediaEngineError):
                 multimedia.fetch_output("job-123", 0)
 
+    def test_media_preset_validation_accepts_image_preferences(self):
+        result = multimedia.validate_media_preset("image", {
+            "aspect_ratio": "16:9", "width": 1024, "height": 1024,
+            "steps": 30, "cfg": 7, "sampler": "euler", "seed": -1
+        })
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["settings"]["seed"], -1)
+
+    def test_media_preset_validation_requires_video_frames_in_range(self):
+        with self.assertRaises(multimedia.MediaEngineError):
+            multimedia.validate_media_preset("video", {"frames": 0})
+
+    def test_media_preset_validation_rejects_unknown_fields_and_bad_types(self):
+        with self.assertRaises(multimedia.MediaEngineError):
+            multimedia.validate_media_preset("image", {"frames": 24})
+        with self.assertRaises(multimedia.MediaEngineError):
+            multimedia.validate_media_preset([], {})
+
+    def test_job_status_reports_real_queue_position(self):
+        with patch.object(multimedia, "_request", side_effect=[
+            {},
+            {"queue_running": [], "queue_pending": [
+                [1, "other-job", {}, [], {}],
+                [2, "job-123", {}, [], {}]
+            ]}
+        ]):
+            result = multimedia.job_status("job-123")
+        self.assertEqual(result["status"], "queued")
+        self.assertEqual(result["queue_position"], 2)
+        self.assertEqual(result["queue_total"], 2)
+
+    def test_job_status_reports_running_queue_state(self):
+        with patch.object(multimedia, "_request", side_effect=[
+            {},
+            {"queue_running": [[1, "job-123", {}, [], {}]], "queue_pending": []}
+        ]):
+            result = multimedia.job_status("job-123")
+        self.assertEqual(result["status"], "running")
+        self.assertEqual(result["queue_position"], 0)
+
     def test_job_id_rejects_path_traversal(self):
         with self.assertRaises(multimedia.MediaEngineError):
             multimedia.job_status("../secrets")
