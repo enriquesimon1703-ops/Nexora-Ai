@@ -16,6 +16,12 @@ The desktop launcher creates a random local access token for that session, start
 
 If you have not downloaded a compatible GGUF model, you can omit the `local-model` extra and launch the app, but chat will remain disabled until a local model is configured. NEXORA does not use cloud fallback.
 
+## Build the Windows installer
+
+In GitHub, open **Actions → NEXORA Windows Installer → Run workflow**. Wait for the Windows job to finish, then download the `NEXORA-AI-Windows-Installer` artifact. It contains `NEXORA-AI-Setup.exe`.
+
+The installer includes the desktop UI and local inference runtime, but not model weights. Set `NEXORA_MODEL_PATH` to a compatible local GGUF model before starting the app. The installer is not code-signed, so Windows may display a SmartScreen warning.
+
 ## Browser mode
 
 Terminal 1 — start the local API:
