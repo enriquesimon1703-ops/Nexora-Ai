@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const state = { base: "http://127.0.0.1:8765", token: "", busy: false };
+const state = { base: "http://127.0.0.1:8765", token: "", busy: false, conversationId: null };
 
 function setStatus(label, kind = "unknown") {
   $("model-label").textContent = label;
@@ -7,23 +7,26 @@ function setStatus(label, kind = "unknown") {
   dot.style.background = kind === "ready" ? "#5bd4a0" : kind === "error" ? "#e08b78" : "#d5a65a";
   dot.style.boxShadow = kind === "ready" ? "0 0 10px #5bd4a080" : "none";
 }
-
 function showConnection() { $("connection-panel").classList.remove("hidden"); }
 function hideConnection() { $("connection-panel").classList.add("hidden"); }
+function api(path, options = {}) {
+  return fetch(state.base.replace(/\/$/, "") + path, {
+    ...options,
+    headers: { ...(options.headers || {}), Authorization: "Bearer " + state.token }
+  });
+}
+window.nexoraSetDesktopToken = (token) => { state.token = token; checkHealth(); loadConversations(); };
 
 async function checkHealth() {
   try {
     const response = await fetch(state.base.replace(/\/$/, "") + "/health", { cache: "no-store" });
-    if (!response.ok) throw new Error("El servicio local no responde correctamente.");
+    if (!response.ok) throw new Error();
     const data = await response.json();
     if (data.model?.ready) setStatus("Motor local conectado", "ready");
     else if (data.model?.status === "error") setStatus("Error al cargar el modelo", "error");
     else setStatus("Core activo · Falta configurar modelo", "unknown");
-  } catch {
-    setStatus("Motor local desconectado", "error");
-  }
+  } catch { setStatus("Motor local desconectado", "error"); }
 }
-
 function addMessage(role, text, error = false) {
   $("welcome").classList.add("hidden");
   $("messages").classList.remove("hidden");
@@ -40,13 +43,43 @@ function addMessage(role, text, error = false) {
   $("chat-area").scrollTop = $("chat-area").scrollHeight;
   return row;
 }
-
 function setBusy(value) {
   state.busy = value;
   $("send-button").disabled = value;
   $("message-input").disabled = value;
 }
-
+async function loadConversations() {
+  if (!state.token) return;
+  try {
+    const response = await api("/api/v1/conversations");
+    if (!response.ok) return;
+    const data = await response.json();
+    const list = $("conversation-list");
+    list.replaceChildren();
+    for (const item of data.conversations || []) {
+      const button = document.createElement("button");
+      button.className = "history-item" + (item.id === state.conversationId ? " selected" : "");
+      button.textContent = item.title || "Nuevo chat";
+      button.title = item.preview || item.title || "Conversación";
+      button.addEventListener("click", () => openConversation(item.id));
+      list.append(button);
+    }
+  } catch { /* The local service may be starting. */ }
+}
+async function openConversation(id) {
+  if (state.busy || !state.token) return;
+  try {
+    const response = await api("/api/v1/conversations/" + encodeURIComponent(id) + "/messages");
+    if (!response.ok) return;
+    const data = await response.json();
+    state.conversationId = id;
+    $("messages").replaceChildren();
+    $("messages").classList.remove("hidden");
+    $("welcome").classList.add("hidden");
+    for (const item of data.messages || []) addMessage(item.role, item.content);
+    await loadConversations();
+  } catch { addMessage("assistant", "No se pudo cargar esta conversación.", true); }
+}
 async function sendMessage(raw) {
   const message = raw.trim();
   if (!message || state.busy) return;
@@ -62,10 +95,9 @@ async function sendMessage(raw) {
   waiting.querySelector(".message-body").classList.add("typing");
   setBusy(true);
   try {
-    const response = await fetch(state.base.replace(/\/$/, "") + "/api/v1/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + state.token },
-      body: JSON.stringify({ message })
+    const response = await api("/api/v1/chat", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, conversation_id: state.conversationId })
     });
     const data = await response.json();
     waiting.remove();
@@ -74,7 +106,9 @@ async function sendMessage(raw) {
       addMessage("assistant", detail + (data.error?.code ? "\nCódigo: " + data.error.code : ""), true);
       if (response.status === 401 || response.status === 503) showConnection();
     } else {
-      addMessage("assistant", data.message || "El modelo local devolvió una respuesta vacía.", false);
+      state.conversationId = data.conversation_id;
+      addMessage("assistant", data.message || "El modelo local devolvió una respuesta vacía.");
+      await loadConversations();
     }
   } catch {
     waiting.remove();
@@ -86,7 +120,6 @@ async function sendMessage(raw) {
     $("chat-area").scrollTop = $("chat-area").scrollHeight;
   }
 }
-
 $("connection-toggle").addEventListener("click", showConnection);
 $("close-panel").addEventListener("click", hideConnection);
 $("save-connection").addEventListener("click", async () => {
@@ -96,50 +129,37 @@ $("save-connection").addEventListener("click", async () => {
     $("connection-message").textContent = "Usa una dirección HTTP de localhost.";
     return;
   }
-  state.base = base;
-  state.token = token;
+  state.base = base; state.token = token;
   $("connection-message").textContent = "Comprobando conexión…";
   await checkHealth();
   if (!token) $("connection-message").textContent = "Servicio detectado. Falta el token para conversar.";
   else {
     try {
-      const response = await fetch(state.base.replace(/\/$/, "") + "/api/v1/status", {
-        headers: { "Authorization": "Bearer " + state.token }, cache: "no-store"
-      });
+      const response = await api("/api/v1/status", { cache: "no-store" });
       if (response.ok) {
         $("connection-message").textContent = "Conexión autenticada correctamente.";
-        hideConnection();
+        hideConnection(); await loadConversations();
       } else $("connection-message").textContent = "No se pudo autenticar. Revisa el token local.";
-    } catch {
-      $("connection-message").textContent = "No se pudo conectar con el servicio local.";
-    }
+    } catch { $("connection-message").textContent = "No se pudo conectar con el servicio local."; }
   }
 });
-
-$("chat-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  sendMessage($("message-input").value);
-});
+$("chat-form").addEventListener("submit", (event) => { event.preventDefault(); sendMessage($("message-input").value); });
 $("message-input").addEventListener("input", (event) => {
   event.target.style.height = "auto";
   event.target.style.height = Math.min(event.target.scrollHeight, 150) + "px";
 });
 $("message-input").addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.shiftKey) {
-    event.preventDefault();
-    $("chat-form").requestSubmit();
-  }
+  if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); $("chat-form").requestSubmit(); }
 });
-document.querySelectorAll("[data-prompt]").forEach((button) => {
-  button.addEventListener("click", () => {
-    $("message-input").value = button.dataset.prompt;
-    sendMessage(button.dataset.prompt);
-  });
-});
+document.querySelectorAll("[data-prompt]").forEach((button) => button.addEventListener("click", () => {
+  $("message-input").value = button.dataset.prompt; sendMessage(button.dataset.prompt);
+}));
 $("new-chat").addEventListener("click", () => {
+  state.conversationId = null;
   $("messages").replaceChildren();
   $("messages").classList.add("hidden");
   $("welcome").classList.remove("hidden");
   $("message-input").value = "";
+  loadConversations();
 });
 checkHealth();
