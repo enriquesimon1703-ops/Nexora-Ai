@@ -136,6 +136,22 @@ class CoreApiTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.server.store.add_memory("x" * 2001)
 
+    def test_memory_api_requires_auth_and_supports_create_list_delete(self):
+        status, _ = self.request("GET", "/api/v1/memories")
+        self.assertEqual(status, 401)
+        status, body = self.request("POST", "/api/v1/memories",
+            body=json.dumps({"content": "Use concise explanations."}),
+            headers=self.auth_headers())
+        self.assertEqual(status, 201)
+        memory_id = json.loads(body)["memory"]["id"]
+        status, body = self.request("GET", "/api/v1/memories", headers=self.auth_headers())
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["memories"][0]["id"], memory_id)
+        status, body = self.request("DELETE", f"/api/v1/memories/{memory_id}",
+            headers={"Authorization": "Bearer test-token-that-is-at-least-32-characters"})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["deleted"], True)
+
     def test_rejects_unapproved_origin(self):
         status, _ = self.request("GET", "/health",
             headers={"Origin": "https://untrusted.example"})
