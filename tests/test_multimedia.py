@@ -7,6 +7,12 @@ from nexora_core import multimedia
 
 
 class MultimediaBridgeTests(unittest.TestCase):
+    def test_local_media_redirects_are_disabled(self):
+        handler = multimedia._NoRedirectHandler()
+        self.assertIsNone(handler.redirect_request(
+            None, None, 302, "Found", {}, "https://example.com/collect"
+        ))
+
     def test_remote_comfyui_url_is_rejected(self):
         with patch.dict(os.environ, {"NEXORA_COMFYUI_URL": "https://example.com"}):
             with self.assertRaises(multimedia.MediaEngineError):
