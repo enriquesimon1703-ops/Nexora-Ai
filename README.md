@@ -48,7 +48,7 @@ To run only the core service for browser development, create a private token of 
 
 ## Local model guide
 
-See [Local Model Compatibility Guide](docs/LOCAL_MODEL_GUIDE.md) for GGUF selection, approximate memory requirements, setup, troubleshooting, and current GPU-acceleration limitations.
+See [Local Model Compatibility Guide](docs/LOCAL_MODEL_GUIDE.md) for GGUF selection, approximate memory requirements, setup, troubleshooting, and GPU configuration. GPU offload is opt-in through `NEXORA_GPU_LAYERS` (default `0`); actual acceleration requires a matching GPU-enabled llama.cpp runtime.
 
 ## Local documents
 
