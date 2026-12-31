@@ -283,6 +283,14 @@ class NexoraHandler(BaseHTTPRequestHandler):
             temperature = payload.get("temperature", current["temperature"])
             max_tokens = payload.get("max_tokens", current["max_tokens"])
             system_prompt = payload.get("system_prompt", current["system_prompt"])
+            context_size = payload.get("context_size", current.get("context_size", 4096))
+            gpu_layers = payload.get("gpu_layers", current.get("gpu_layers", 0))
+            if isinstance(context_size, bool) or not isinstance(context_size, int) or not 512 <= context_size <= 32768:
+                self._send(400, {"error": {"code": "INVALID_CONTEXT_SIZE", "message": "Context size must be an integer from 512 to 32768."}}, self._cors_headers)
+                return
+            if isinstance(gpu_layers, bool) or not isinstance(gpu_layers, int) or not -1 <= gpu_layers <= 200:
+                self._send(400, {"error": {"code": "INVALID_GPU_LAYERS", "message": "GPU layers must be an integer from -1 to 200."}}, self._cors_headers)
+                return
             if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not 0 <= temperature <= 2:
                 self._send(400, {"error": {"code": "INVALID_TEMPERATURE", "message": "Temperature must be between 0 and 2."}}, self._cors_headers)
                 return
@@ -292,7 +300,7 @@ class NexoraHandler(BaseHTTPRequestHandler):
             if not isinstance(system_prompt, str) or not system_prompt.strip() or len(system_prompt) > 4000:
                 self._send(400, {"error": {"code": "INVALID_SYSTEM_PROMPT", "message": "Personality instructions must contain 1 to 4000 characters."}}, self._cors_headers)
                 return
-            settings = self.server.store.save_settings({"temperature": float(temperature), "max_tokens": max_tokens, "system_prompt": system_prompt.strip()})
+            settings = self.server.store.save_settings({"temperature": float(temperature), "max_tokens": max_tokens, "context_size": context_size, "gpu_layers": gpu_layers, "system_prompt": system_prompt.strip()})
             provider = getattr(self.server, "model_provider", None)
             configure_provider(provider, settings)
             self._send(200, {"settings": settings}, self._cors_headers)
