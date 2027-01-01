@@ -64,6 +64,19 @@ class OpaqueEnvelopeTests(unittest.TestCase):
         with self.assertRaises(EnvelopeValidationError):
             validate_opaque_envelope(candidate, now=self.now)
 
+    def test_rejects_noncanonical_base64url(self):
+        for value in ("YQ===", "YR", "YQ="):
+            candidate = dict(self.valid)
+            candidate["ciphertext"] = value
+            with self.subTest(value=value), self.assertRaises(EnvelopeValidationError):
+                validate_opaque_envelope(candidate, now=self.now)
+
+    def test_rejects_oversized_ciphertext_before_decode(self):
+        candidate = dict(self.valid)
+        candidate["ciphertext"] = "A" * (MAX_ENVELOPE_BYTES * 2)
+        with self.assertRaises(EnvelopeValidationError):
+            validate_opaque_envelope(candidate, now=self.now)
+
     def test_rejects_oversized_envelope(self):
         candidate = dict(self.valid)
         candidate["ciphertext"] = base64.urlsafe_b64encode(b"x" * MAX_ENVELOPE_BYTES).decode()
