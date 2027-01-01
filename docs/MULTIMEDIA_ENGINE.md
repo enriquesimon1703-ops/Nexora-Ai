@@ -83,3 +83,14 @@ Before a generation is submitted, the UI reviews every explicit mapping against 
 ## Quick-start parameter templates
 
 The media studio includes editable starting templates for detailed portraits, cinematic landscapes, quick image drafts, cinematic video, and vertical short-form video. A template fills the preference fields only; it does not create or install a ComfyUI workflow, checkpoint, model, or custom node. Users must load a compatible workflow and review its explicit node mappings before submitting. Width and height values are multiples of 64 and remain subject to the same backend validation as manually entered settings. Templates are local UI defaults and do not overwrite saved presets.
+
+## Guided Windows media setup planner
+
+The media studio includes **Preparar plan de instalación**, backed by the authenticated `POST /api/v1/media/setup/plan` endpoint. It validates the supplied workflow, reuses the local dependency inventory, and produces a workflow-specific checklist for ComfyUI, model files, and node types that could not be confirmed. If all visible dependencies are found, the plan recommends a small test render rather than claiming that generation is already verified.
+
+This feature is deliberately a **read-only preflight**. It does not download installers or model weights, run shell or Python commands, install custom nodes, modify ComfyUI folders, or queue a render. Missing catalog entries are marked for manual review because files may be stored in alternate folders or use different naming conventions. Custom-node classification is heuristic and does not identify a trusted publisher by itself.
+
+For Windows setup, install ComfyUI from its official project documentation, review each model's license and source, and inspect extension source code and compatibility before installing. Restart ComfyUI and run the NEXORA dependency check again. A successful inventory check is only a prerequisite check; it is not a substitute for a test render on the target PC.
+
+The setup response includes `read_only: true` and `installation_performed: false` so the UI can clearly distinguish a preparation plan from an installer. Any future installation feature must use a reviewed allowlist of official sources, verify downloads, show the exact changes, and require explicit confirmation before modifying the PC.
+
