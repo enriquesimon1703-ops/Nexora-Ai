@@ -278,7 +278,7 @@ async function sendMessage(raw) {
               const payload = await result.json();
               if (!result.ok) throw new Error(payload.error?.message || "No se pudo leer la página.");
               if (toggle) toggle.checked = false;
-              await sendMessage("Lee y resume esta página web. Explica sus ideas principales y señala cualquier limitación. Título: " + payload.page.title + "\\nURL: " + payload.page.url + "\\nContenido:\\n" + payload.page.text);
+              await sendMessage("Lee y resume esta página web. Explica sus ideas principales y señala cualquier limitación. Título: " + payload.page.title + "\nURL: " + payload.page.url + "\nContenido:\n" + payload.page.text);
             } catch (error) { addMessage("assistant", error.message || "No se pudo leer la página.", true); }
             finally { if (toggle) toggle.checked = previous; read.disabled = false; read.textContent = "Leer con NEXORA"; }
           });
