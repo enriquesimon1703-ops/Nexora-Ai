@@ -192,7 +192,8 @@ class MultimediaBridgeTests(unittest.TestCase):
         }
         dependencies = {
             "available": True, "models": [],
-            "nodes": [{"class_type": "CLIPTextEncode", "status": "available"}],
+            "nodes": [{"class_type": "CLIPTextEncode", "status": "available",
+                        "compatibility": "compatible"}],
             "summary": {"models_found": 0, "models_unverified": 0,
                         "nodes_found": 1, "nodes_unverified": 0}
         }
@@ -222,6 +223,20 @@ class MultimediaBridgeTests(unittest.TestCase):
         self.assertEqual(plan["status"], "setup_required")
         self.assertTrue(any("seed" in step["detail"] for step in plan["steps"]))
         self.assertNotEqual(plan["steps"][-1]["id"], "validation")
+
+    def test_setup_plan_requires_review_when_node_schema_is_unknown(self):
+        workflow = {"1": {"class_type": "CustomNode", "inputs": {"text": "{{PROMPT}}"}}}
+        dependencies = {
+            "available": True, "models": [],
+            "nodes": [{"class_type": "CustomNode", "status": "available",
+                       "compatibility": "unknown"}],
+            "summary": {"models_found": 0, "models_unverified": 0,
+                        "nodes_found": 1, "nodes_unverified": 0, "nodes_schema_unverified": 1}
+        }
+        with patch.object(multimedia, "check_workflow_dependencies", return_value=dependencies):
+            plan = multimedia.build_media_setup_plan("image", workflow)
+        self.assertEqual(plan["status"], "setup_required")
+        self.assertTrue(any("esquema verificable" in step["detail"] for step in plan["steps"]))
 
     def test_setup_plan_reports_comfyui_as_required_when_unavailable(self):
         workflow = {
