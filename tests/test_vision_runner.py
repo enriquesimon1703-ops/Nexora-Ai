@@ -74,12 +74,12 @@ class VisionRunnerTests(unittest.TestCase):
                     communicate=lambda **_kwargs: (None, None),
                 )
 
-            with patch("nexora_core.vision_runner.probe_runtime", return_value=self.CAPABILITIES), \\
-                 patch("nexora_core.vision_runner.subprocess.Popen", side_effect=fake_popen) as run:
-                result = generate_image(
-                    "a calm mountain lake", model_name="sample.safetensors",
-                    data_dir=Path(directory),
-                )
+            with patch("nexora_core.vision_runner.probe_runtime", return_value=self.CAPABILITIES):
+                with patch("nexora_core.vision_runner.subprocess.Popen", side_effect=fake_popen) as run:
+                    result = generate_image(
+                        "a calm mountain lake", model_name="sample.safetensors",
+                        data_dir=Path(directory),
+                    )
 
             run.assert_called_once()
             self.assertEqual(result["mime_type"], "image/png")
