@@ -65,6 +65,21 @@ class ConversationStore:
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_media_assets_created ON media_assets(created_at DESC)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_media_assets_kind_created ON media_assets(kind, created_at DESC)")
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(media_assets)").fetchall()}
+            if "is_favorite" not in columns:
+                db.execute("ALTER TABLE media_assets ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0")
+            if "tags" not in columns:
+                db.execute("ALTER TABLE media_assets ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'")
+            db.execute("""CREATE TABLE IF NOT EXISTS media_collections (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                created_at TEXT NOT NULL
+            )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS media_asset_collections (
+                asset_id TEXT NOT NULL REFERENCES media_assets(id) ON DELETE CASCADE,
+                collection_id TEXT NOT NULL REFERENCES media_collections(id) ON DELETE CASCADE,
+                PRIMARY KEY(asset_id, collection_id)
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_media_asset_collections_collection ON media_asset_collections(collection_id, asset_id)")
 
 
     def _connect(self) -> sqlite3.Connection:
@@ -431,12 +446,28 @@ class ConversationStore:
         return {"id": asset_id, "job_id": job_id, "kind": kind, "prompt": prompt,
                 "filename": filename, "mime_type": mime_type, "size": size, "created_at": now}
 
+    def _media_asset_dict(self, db: sqlite3.Connection, row: sqlite3.Row) -> dict:
+        asset = dict(row)
+        try:
+            asset["tags"] = json.loads(asset.get("tags") or "[]")
+        except (TypeError, json.JSONDecodeError):
+            asset["tags"] = []
+        asset["is_favorite"] = bool(asset.get("is_favorite", 0))
+        asset["collections"] = [dict(item) for item in db.execute(
+            """SELECT c.id,c.name FROM media_collections c
+               JOIN media_asset_collections ac ON ac.collection_id=c.id
+               WHERE ac.asset_id=? ORDER BY c.name COLLATE NOCASE""", (asset["id"],)
+        ).fetchall()]
+        return asset
+
     def get_media_asset(self, asset_id: str) -> dict | None:
         with self._connect() as db:
             row = db.execute("SELECT * FROM media_assets WHERE id=?", (asset_id,)).fetchone()
-        return dict(row) if row else None
+            return self._media_asset_dict(db, row) if row else None
 
-    def list_media_assets(self, kind: str | None = None, query: str = "", limit: int = 50) -> list[dict]:
+    def list_media_assets(self, kind: str | None = None, query: str = "", limit: int = 50,
+                          favorite: bool = False, collection_id: str | None = None,
+                          tag: str = "") -> list[dict]:
         bounded = max(1, min(int(limit), 100))
         clauses, params = [], []
         if kind in ("image", "video"):
@@ -445,11 +476,75 @@ class ConversationStore:
         if query:
             clauses.append("(instr(lower(prompt), lower(?)) > 0 OR instr(lower(filename), lower(?)) > 0)")
             params.extend((query, query))
+        if favorite:
+            clauses.append("is_favorite=1")
+        if collection_id:
+            clauses.append("EXISTS (SELECT 1 FROM media_asset_collections ac WHERE ac.asset_id=media_assets.id AND ac.collection_id=?)")
+            params.append(collection_id)
+        if tag:
+            clauses.append("EXISTS (SELECT 1 FROM json_each(media_assets.tags) WHERE lower(value)=lower(?))")
+            params.append(tag)
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         with self._connect() as db:
             rows = db.execute("SELECT * FROM media_assets" + where + " ORDER BY created_at DESC LIMIT ?",
                               (*params, bounded)).fetchall()
+            return [self._media_asset_dict(db, row) for row in rows]
+
+    def update_media_asset_metadata(self, asset_id: str, is_favorite: bool,
+                                    tags: list[str], collection_ids: list[str]) -> dict | None:
+        if not isinstance(is_favorite, bool) or not isinstance(tags, list) or len(tags) > 20:
+            raise ValueError("Metadatos de biblioteca no válidos.")
+        clean_tags = []
+        for tag in tags:
+            if not isinstance(tag, str):
+                raise ValueError("Cada etiqueta debe ser texto.")
+            value = tag.strip()
+            if not value or len(value) > 30:
+                raise ValueError("Cada etiqueta debe contener entre 1 y 30 caracteres.")
+            if value.casefold() not in {item.casefold() for item in clean_tags}:
+                clean_tags.append(value)
+        if not isinstance(collection_ids, list) or len(collection_ids) > 20:
+            raise ValueError("Selecciona como máximo 20 colecciones.")
+        if any(not isinstance(item, str) or len(item) > 64 for item in collection_ids):
+            raise ValueError("Identificador de colección no válido.")
+        unique_ids = list(dict.fromkeys(collection_ids))
+        with self._connect() as db:
+            if not db.execute("SELECT 1 FROM media_assets WHERE id=?", (asset_id,)).fetchone():
+                return None
+            for collection_id in unique_ids:
+                if not db.execute("SELECT 1 FROM media_collections WHERE id=?", (collection_id,)).fetchone():
+                    raise ValueError("Una de las colecciones seleccionadas ya no existe.")
+            db.execute("UPDATE media_assets SET is_favorite=?, tags=? WHERE id=?",
+                       (int(is_favorite), json.dumps(clean_tags, ensure_ascii=False), asset_id))
+            db.execute("DELETE FROM media_asset_collections WHERE asset_id=?", (asset_id,))
+            db.executemany("INSERT INTO media_asset_collections(asset_id,collection_id) VALUES(?,?)",
+                           [(asset_id, item) for item in unique_ids])
+            row = db.execute("SELECT * FROM media_assets WHERE id=?", (asset_id,)).fetchone()
+            return self._media_asset_dict(db, row)
+
+    def create_media_collection(self, name: str) -> dict:
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 60:
+            raise ValueError("El nombre debe contener entre 1 y 60 caracteres.")
+        collection_id, now, clean_name = str(uuid.uuid4()), self._now(), name.strip()
+        with self._connect() as db:
+            try:
+                db.execute("INSERT INTO media_collections(id,name,created_at) VALUES(?,?,?)",
+                           (collection_id, clean_name, now))
+            except sqlite3.IntegrityError:
+                raise ValueError("Ya existe una colección con ese nombre.") from None
+        return {"id": collection_id, "name": clean_name, "created_at": now}
+
+    def list_media_collections(self) -> list[dict]:
+        with self._connect() as db:
+            rows = db.execute("""SELECT c.id,c.name,c.created_at,COUNT(ac.asset_id) AS asset_count
+                FROM media_collections c LEFT JOIN media_asset_collections ac ON ac.collection_id=c.id
+                GROUP BY c.id ORDER BY c.name COLLATE NOCASE""").fetchall()
         return [dict(row) for row in rows]
+
+    def delete_media_collection(self, collection_id: str) -> bool:
+        with self._connect() as db:
+            cursor = db.execute("DELETE FROM media_collections WHERE id=?", (collection_id,))
+        return cursor.rowcount > 0
 
     def delete_media_asset(self, asset_id: str) -> bool:
         with self._connect() as db:
