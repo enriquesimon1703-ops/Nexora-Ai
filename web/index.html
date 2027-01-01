@@ -31,7 +31,7 @@
       <header class="topbar">
         <div class="mobile-brand"><span class="brand-mark">N</span> NEXORA AI</div>
         <div class="model-chip"><span class="status-dot" id="status-dot"></span><span id="model-label">Comprobando motor local…</span></div>
-        <button class="settings-button" id="backup-export" title="Exportar conversaciones">↓ <span>Exportar</span></button><button class="settings-button" id="backup-import" title="Importar copia de seguridad">↑ <span>Importar</span></button><input id="backup-file" type="file" accept=".json,application/json" hidden><button class="settings-button" id="memory-toggle" title="Administrar memoria">◉ <span>Memoria</span></button><button class="settings-button" id="devices-toggle" title="Administrar dispositivos">▣ <span>Dispositivos</span></button><button class="settings-button" id="library-toggle" title="Biblioteca local de modelos">▤ <span>Biblioteca</span></button><button class="settings-button" id="model-select" title="Seleccionar modelo GGUF">＋ <span>Elegir modelo</span></button><button class="settings-button" id="connection-toggle" title="Configurar conexión">⚙ <span>Conexión</span></button>
+        <button class="settings-button" id="backup-export" title="Exportar conversaciones">↓ <span>Exportar</span></button><button class="settings-button" id="backup-import" title="Importar copia de seguridad">↑ <span>Importar</span></button><input id="backup-file" type="file" accept=".json,application/json" hidden><button class="settings-button" id="memory-toggle" title="Administrar memoria">◉ <span>Memoria</span></button><button class="settings-button" id="devices-toggle" title="Administrar dispositivos">▣ <span>Dispositivos</span></button><button class="settings-button" id="library-toggle" title="Biblioteca local de modelos">▤ <span>Biblioteca</span></button><button class="settings-button" id="vision-toggle" title="Diagnóstico de NEXORA Vision">✧ <span>Vision</span></button><button class="settings-button" id="model-select" title="Seleccionar modelo GGUF">＋ <span>Elegir modelo</span></button><button class="settings-button" id="connection-toggle" title="Configurar conexión">⚙ <span>Conexión</span></button>
       </header>
 
       <section class="memory-panel hidden" id="devices-panel" aria-label="Dispositivos autorizados">
@@ -101,6 +101,23 @@
         <div class="panel-heading"><div><b>Biblioteca de modelos GGUF</b><p>Modelos guardados en la carpeta local de NEXORA. Copia allí tus archivos .gguf y actualiza la lista.</p></div><button id="close-library" class="icon-button" aria-label="Cerrar">×</button></div>
         <div class="library-toolbar"><span id="library-folder">Carpeta local de modelos</span><div><button id="open-library-folder" class="secondary small" type="button">Abrir carpeta</button><button id="refresh-library" class="primary small" type="button">Actualizar</button></div></div>
         <div id="library-list" class="library-list"><p class="empty-memory">Abre la biblioteca para buscar modelos.</p></div>
+      </section>
+
+      <section class="memory-panel hidden" id="vision-panel" aria-label="Diagnóstico de NEXORA Vision">
+        <div class="panel-heading"><div><b>NEXORA Vision</b><p>Comprobación local del entorno gráfico. Esta pantalla no inicia generación ni descarga modelos.</p></div><button id="close-vision" class="icon-button" aria-label="Cerrar">×</button></div>
+        <div class="diagnostics-card vision-diagnostics" aria-live="polite">
+          <div class="diagnostics-heading">ESTADO DEL RUNTIME DE IMAGEN</div>
+          <div class="diagnostics-grid">
+            <div><span>Estado</span><b id="vision-status">Sin comprobar</b></div>
+            <div><span>PyTorch</span><b id="vision-torch">No comprobado</b></div>
+            <div><span>Backend</span><b id="vision-backend">—</b></div>
+            <div><span>Dispositivo</span><b id="vision-device">—</b></div>
+            <div><span>VRAM detectada</span><b id="vision-vram">—</b></div>
+            <div><span>Generación</span><b id="vision-generation">No disponible</b></div>
+          </div>
+          <p id="vision-note">Pulsa “Comprobar entorno” para consultar el runtime local.</p>
+        </div>
+        <div class="memory-form-bottom"><span id="vision-message">Los resultados se consultan directamente en este equipo.</span><button id="vision-refresh" class="primary small" type="button">Comprobar entorno</button></div>
       </section>
 
       <section class="connection-panel hidden" id="connection-panel">
