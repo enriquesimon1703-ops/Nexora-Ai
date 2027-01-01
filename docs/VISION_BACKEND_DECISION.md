@@ -61,23 +61,22 @@ The inventory is read-only: it does not execute the binary, load model weights, 
 
 ## CLI adapter prototype
 
-The repository now contains `src/nexora_core/vision_runner.py`, a first managed-process adapter based on the upstream CLI form (`sd-cli.exe -m MODEL -p PROMPT -W WIDTH -H HEIGHT --steps N --seed SEED -o OUTPUT`). The seed flag follows the current upstream CLI documentation. It uses an argument array with `shell=False`, bounded prompt/dimensions/steps/seed, a 15-minute timeout, NEXORA-managed input/output folders, and image validation before returning bytes. The adapter now uses `Popen` and polls in short intervals so a caller-provided cancellation event can terminate the owned CLI process; it escalates to killing that process if graceful termination does not finish within five seconds. Model inventory entries expose a relative path so a future UI can select nested files without accepting arbitrary paths.
+The repository contains `src/nexora_core/vision_runner.py`, a managed-process adapter using the simple CLI invocation form (`sd-cli.exe -m MODEL -p PROMPT -W WIDTH -H HEIGHT --steps N --seed SEED -o OUTPUT`). The upstream CLI guide currently documents both direct checkpoint workflows and DGL script workflows (`-M dgl --script ...`). CLI options and model workflows evolve, so NEXORA must validate the selected executable's help output and exact model recipe before pinning a binary. The adapter uses an argument array with `shell=False`, bounded prompt/dimensions/steps/seed, a 15-minute timeout, NEXORA-managed model/output folders, and image validation before returning bytes. It uses `Popen` and polls in short intervals so cancellation can terminate the owned process, escalating to kill if necessary.
 
-Unit tests mock the child process and validate command construction, limits, output verification, path traversal rejection, and cancellation signaling. This is **not yet an enabled generation feature**: the API and UI do not launch it, no executable or model weights are packaged, and the real RX 7900 XTX/Vulkan acceptance test remains mandatory.
+Unit tests mock the child process and validate command construction, limits, output verification, path traversal rejection, and cancellation signaling. This is **not an enabled generation feature**: the API keeps the generation gate closed, no verified runtime binary or model weights are installed by NEXORA, and the real RX 7900 XTX/Vulkan acceptance test remains mandatory.
 
-Upstream CLI reference: https://github.com/leejet/stable-diffusion.cpp/blob/master/examples/cli/README.md (current documentation describes `--seed` and the `-m`, `-p`, `-W`, `-H`, `--steps`, and `-o` interface).
+Upstream CLI reference: https://github.com/leejet/stable-diffusion.cpp/blob/master/examples/cli/README.md. Release binaries and command-line behavior must be pinned together, not assumed compatible across arbitrary builds.
 
-## Serialized job coordinator prototype
+## Serialized job coordinator and API integration
 
-The new `src/nexora_core/vision_jobs.py` module provides a thread-safe coordinator with a single active job slot. It reports queued/running/completed/failed/cancelled states, rejects a second simultaneous generation instead of silently queuing GPU work, signals cancellation to the owned runner, and permits the completed image bytes to be consumed once. Failure responses are deliberately generic so local paths and process details are not exposed.
-
-This coordinator is not connected to the HTTP API or UI yet. It does not persist generated media assets; that must be done by a later authenticated API layer after the real runtime has passed the Windows/Vulkan acceptance test. Its unit tests use an injected fake generator and therefore verify coordination behavior, not GPU generation.
+The `src/nexora_core/vision_jobs.py` module provides a thread-safe coordinator with a single active job slot. It reports queued/running/completed/failed/cancelled states, rejects a second simultaneous generation instead of silently queuing GPU work, signals cancellation to the owned runner, and permits completed image bytes to be consumed once. The authenticated API exposes job status, cancellation, and a validated save-to-library operation. Local Vision job metadata and saved asset references persist in SQLite media history so a saved image can be reopened from NEXORA after restart. Coordinator tests use an injected fake generator and verify job coordination, not GPU generation.
 
 ## Current status
 
 - Backend candidate selected for investigation: stable-diffusion.cpp + Vulkan.
-- NEXORA Vision runtime diagnostics exist.
-- No stable-diffusion.cpp binary is bundled or launched by NEXORA yet.
-- No image weights are bundled or downloaded by NEXORA.
-- No end-to-end image generation test has passed on the target PC.
-- Therefore image generation remains **not available** until the hardware proof and integration gates are complete.
+- NEXORA Vision runtime diagnostics now include platform/architecture, managed-folder readiness, available disk space, model count, and a concrete next setup step. This inspection is read-only and does not execute discovered binaries.
+- The upstream releases page currently shows `master-1352-400a530` as the latest visible release in this review (27 December 2026; its source commit is shown as GitHub-verified). This is a candidate reference, **not** an approved NEXORA binary package.
+- The exact Windows x64 Vulkan asset, archive contents, checksum, and redistribution terms have not yet been independently verified. NEXORA must not guess an asset URL, download a moving `latest` binary, or install an unverified executable.
+- No stable-diffusion.cpp binary is bundled or launched by NEXORA yet. No image weights are bundled or downloaded by NEXORA.
+- The API exposes authenticated Vision job status/cancellation and validated save-to-library. Local job metadata and saved asset references persist in the media history.
+- No end-to-end image generation test has passed on the target PC. Therefore image generation remains **not available** until the exact binary/model combination and hardware acceptance gates are completed.
