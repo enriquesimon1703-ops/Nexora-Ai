@@ -123,3 +123,10 @@ The desktop bridge launches only the bundled script by an argument list (no shel
 La biblioteca **Explorar biblioteca de workflows** ofrece blueprints declarativos separados por imagen y vídeo. Cada ficha describe familia de modelo, nodos esperados, requisitos y notas de hardware. Son referencias para orientar la creación/importación de un workflow API desde ComfyUI; **no son grafos ejecutables**, no descargan modelos y no afirman compatibilidad certificada. El endpoint autenticado `GET /api/v1/media/workflow-catalog?kind=image|video` devuelve únicamente metadatos. La verificación real sigue siendo cargar el JSON API del usuario y ejecutar el análisis de compatibilidad, la comprobación local de dependencias y finalmente un render de prueba.
 
 En equipos AMD Radeon RX 7900 XTX, la ficha SDXL advierte comenzar con resoluciones moderadas y comprobar el backend AMD/ROCm instalado. La biblioteca no fija un checkpoint concreto ni recomienda descargar pesos sin revisar su procedencia y licencia.
+
+
+## Historial persistente de generaciones
+
+NEXORA guarda en SQLite local el ID de ComfyUI, tipo, prompt, estado, metadatos de salida y fechas de cada generación. La interfaz consulta `GET /api/v1/media/jobs`, puede recuperar un registro con `GET /api/v1/media/jobs/{job_id}` y quitarlo del historial con `DELETE /api/v1/media/jobs/{job_id}`. El botón **Ver resultado / Actualizar estado** vuelve a consultar ComfyUI y recupera los archivos mediante el endpoint de salida autenticado.
+
+El historial sobrevive al cierre de NEXORA porque se almacena en la base de datos local de la aplicación. No copia los archivos multimedia a una carpeta propia: los resultados siguen en las rutas de salida de ComfyUI y deben estar disponibles allí para volver a descargarlos. Si ComfyUI está apagado, NEXORA conserva el registro y el último estado conocido, pero no puede refrescar ni recuperar el archivo. Quitar del historial elimina solo el registro SQLite; no cancela tareas ni borra archivos de ComfyUI.
