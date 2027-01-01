@@ -479,7 +479,10 @@ class NexoraHandler(BaseHTTPRequestHandler):
             if payload is None:
                 return
             try:
-                result = multimedia.submit_workflow(payload.get("kind"), payload.get("prompt"), payload.get("workflow"))
+                result = multimedia.submit_workflow(
+                    payload.get("kind"), payload.get("prompt"), payload.get("workflow"),
+                    payload.get("preset_settings"), payload.get("node_mapping")
+                )
             except multimedia.MediaEngineError as exc:
                 self._send(400, {"error": {"code": "MEDIA_REQUEST_REJECTED", "message": str(exc)}}, self._cors_headers)
                 return
