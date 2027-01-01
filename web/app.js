@@ -1379,6 +1379,68 @@ window.addEventListener("pywebviewready", () => {
       setMessage(error.message || "No se pudo abrir el asistente.");
     } finally { setupButton.disabled = false; }
   });
+  $("media-diagnostics").addEventListener("click", async () => {
+    const diagnosticsButton = $("media-diagnostics");
+    const reportHost = $("media-workflow-report");
+    if (!state.token) {
+      showConnection();
+      setMessage("Conecta NEXORA Core para consultar el inventario local.");
+      return;
+    }
+    diagnosticsButton.disabled = true;
+    reportHost.replaceChildren();
+    setMessage("Consultando GPU y catálogos de modelos de ComfyUI…");
+    try {
+      const response = await api("/api/v1/media/diagnostics", { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message || "No se pudo consultar el diagnóstico.");
+      const report = data.diagnostics || {};
+      const addLine = (text, strong = false) => {
+        const line = document.createElement(strong ? "strong" : "p");
+        if (!strong) line.className = "mapping-preview-row";
+        line.textContent = text;
+        reportHost.append(line);
+      };
+      addLine("Diagnóstico local de ComfyUI", true);
+      if (!report.available) {
+        addLine("Motor no disponible: " + (report.error || "Inicia ComfyUI en este equipo."));
+      } else {
+        const version = report.system?.comfyui_version;
+        if (version) addLine("ComfyUI: " + version);
+        const devices = Array.isArray(report.devices) ? report.devices : [];
+        addLine(devices.length ? "Dispositivos detectados:" : "ComfyUI no reportó dispositivos gráficos.");
+        for (const device of devices) {
+          let line = "• " + (device.name || "Dispositivo sin nombre");
+          if (Number.isFinite(device.vram_total_bytes)) {
+            line += " · VRAM total " + (device.vram_total_bytes / (1024 ** 3)).toFixed(1) + " GB";
+          }
+          if (Number.isFinite(device.vram_free_bytes)) {
+            line += " · libre " + (device.vram_free_bytes / (1024 ** 3)).toFixed(1) + " GB";
+          }
+          addLine(line);
+        }
+        addLine("Catálogos de modelos:", true);
+        for (const model of (Array.isArray(report.models) ? report.models : [])) {
+          const count = Number.isInteger(model.count) ? model.count + " archivo(s)" : "no disponible";
+          addLine("• " + model.label + ": " + count);
+          if (Array.isArray(model.examples) && model.examples.length) {
+            addLine("  Ejemplos: " + model.examples.join(", "));
+          }
+        }
+      }
+      for (const limitation of (Array.isArray(report.limitations) ? report.limitations : [])) {
+        addLine("Nota: " + limitation);
+      }
+      setMessage(report.available
+        ? "Diagnóstico terminado. La presencia de modelos no sustituye una prueba de generación."
+        : "ComfyUI no está iniciado o no responde. No se modificó el equipo.");
+    } catch (error) {
+      reportHost.textContent = error.message || "No se pudo completar el diagnóstico.";
+      setMessage(error.message || "No se pudo completar el diagnóstico.");
+    } finally {
+      diagnosticsButton.disabled = false;
+    }
+  });
   const panel = button.closest("details");
   panel?.addEventListener("toggle", async () => {
     if (!panel.open || !state.token) return;
