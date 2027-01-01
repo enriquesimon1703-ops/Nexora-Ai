@@ -108,11 +108,11 @@ def check_workflow_dependencies(kind: str, workflow: dict[str, Any]) -> dict[str
         if folder not in folders:
             try:
                 listing = _request_json("/models/" + quote(folder, safe=""))
-                folders[folder] = {str(item).replace("\\\\", "/").split("/")[-1].casefold()
+                folders[folder] = {str(item).replace("\\", "/").split("/")[-1].casefold()
                                    for item in listing if isinstance(item, str)} if isinstance(listing, list) else set()
             except MediaEngineError:
                 folders[folder] = set()
-        found = str(reference.get("value", "")).replace("\\\\", "/").split("/")[-1].casefold()
+        found = str(reference.get("value", "")).replace("\\", "/").split("/")[-1].casefold()
         model_results.append({**reference,
             "status": "available" if found in folders[folder] else "missing_or_unverified",
             "detail": "Encontrado en el catálogo local." if found in folders[folder]
