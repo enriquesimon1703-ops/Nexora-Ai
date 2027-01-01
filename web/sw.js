@@ -39,17 +39,11 @@ self.addEventListener("fetch", event => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(request);
 
-    if (cached) {
-      // Actualiza recursos en segundo plano sin bloquear la interfaz.
-      event.waitUntil(fetch(request).then(response => {
-        if (response.ok) return cache.put(request, response);
-      }).catch(() => {}));
-      return cached;
-    }
+    if (cached) return cached;
 
     try {
       const response = await fetch(request);
-      if (response.ok) event.waitUntil(cache.put(request, response.clone()));
+      if (response.ok) await cache.put(request, response.clone());
       return response;
     } catch (error) {
       if (request.mode === "navigate") {
