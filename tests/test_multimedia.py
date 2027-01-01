@@ -42,6 +42,39 @@ class MultimediaBridgeTests(unittest.TestCase):
         with self.assertRaises(multimedia.MediaEngineError):
             multimedia.validate_workflow("video", {"1": {"class_type": "SaveVideo"}})
 
+    def test_workflow_inspection_reports_models_nodes_and_linked_inputs(self):
+        report = multimedia.inspect_workflow("image", {
+            "1": {"class_type": "CheckpointLoaderSimple", "inputs": {
+                "ckpt_name": "sample-model.safetensors"
+            }},
+            "2": {"class_type": "KSampler", "inputs": {
+                "steps": 30, "model": ["1", 0]
+            }},
+            "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}"}},
+            "4": {"class_type": "SaveImage", "inputs": {"images": ["2", 0]}}
+        })
+        self.assertTrue(report["valid"])
+        self.assertEqual(report["node_count"], 4)
+        self.assertEqual(report["linked_inputs"], 2)
+        self.assertEqual(report["model_references"][0]["value"], "sample-model.safetensors")
+        self.assertTrue(report["possible_components"]["checkpoint_loaders"])
+        self.assertTrue(report["possible_components"]["samplers"])
+        self.assertTrue(report["possible_components"]["output_nodes"])
+        self.assertIn("sample-model.safetensors", report["model_references"][0]["value"])
+
+    def test_workflow_inspection_marks_external_node_candidates_without_claiming_installation(self):
+        report = multimedia.inspect_workflow("video", {
+            "1": {"class_type": "VHS_VideoCombine", "inputs": {"frame_rate": 24}},
+            "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}"}}
+        })
+        self.assertIn("VHS_VideoCombine", report["custom_node_candidates"])
+        self.assertTrue(report["possible_components"]["video_nodes"])
+        self.assertTrue(any("no confirman" in item for item in report["limitations"]))
+
+    def test_workflow_inspection_rejects_malformed_workflow(self):
+        with self.assertRaises(multimedia.MediaEngineError):
+            multimedia.inspect_workflow("image", {"1": {"inputs": {"text": "fixed"}}})
+
     def test_submission_requires_prompt_placeholder(self):
         with patch.object(multimedia, "_request") as request:
             with self.assertRaises(multimedia.MediaEngineError):
