@@ -53,6 +53,35 @@ class DesktopBridgeTests(unittest.TestCase):
         )
         return patch.dict("sys.modules", {"webview": module})
 
+    def test_media_setup_launcher_requires_windows_and_bundled_script(self):
+        with patch("nexora_core.desktop.sys.platform", "linux"):
+            result = self.bridge.launch_media_setup()
+        self.assertFalse(result["ok"])
+        self.assertIn("Windows", result["error"])
+
+    def test_media_setup_launcher_starts_only_the_bundled_script(self):
+        script = Path(self.temp_dir.name) / "setup-media-windows.ps1"
+        script.write_text("Write-Host 'read only'", encoding="utf-8")
+        with patch("nexora_core.desktop.sys.platform", "win32"), \
+             patch("nexora_core.desktop._media_setup_script_path", return_value=script), \
+             patch("nexora_core.desktop.subprocess.Popen") as popen:
+            result = self.bridge.launch_media_setup()
+        self.assertEqual(result, {"ok": True, "launched": True})
+        args = popen.call_args.args[0]
+        self.assertEqual(args[:3], ["powershell.exe", "-NoLogo", "-NoProfile"])
+        self.assertEqual(args[3], "-File")
+        self.assertEqual(args[4], str(script))
+        self.assertNotIn("-Command", args)
+
+    def test_media_setup_launcher_does_not_run_when_script_is_missing(self):
+        with patch("nexora_core.desktop.sys.platform", "win32"), \
+             patch("nexora_core.desktop._media_setup_script_path",
+                   return_value=Path(self.temp_dir.name) / "missing.ps1"), \
+             patch("nexora_core.desktop.subprocess.Popen") as popen:
+            result = self.bridge.launch_media_setup()
+        self.assertFalse(result["ok"])
+        popen.assert_not_called()
+
     def test_auto_gpu_layers_requests_full_offload_when_budget_has_margin(self):
         layers, note = _automatic_gpu_layers(str(self.model_file), 4 * 1024 ** 3, True)
         self.assertEqual(layers, -1)
