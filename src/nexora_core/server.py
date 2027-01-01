@@ -447,7 +447,7 @@ class NexoraHandler(BaseHTTPRequestHandler):
             if payload is None:
                 return
             try:
-                report = multimedia.check_workflow_dependencies(payload.get("inspection"))
+                report = multimedia.check_workflow_dependencies(payload.get("kind"), payload.get("workflow"))
             except multimedia.MediaEngineError as exc:
                 self._send(400, {"error": {"code": "MEDIA_DEPENDENCY_CHECK_FAILED", "message": str(exc)}}, self._cors_headers)
                 return
