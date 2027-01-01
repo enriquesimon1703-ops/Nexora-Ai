@@ -487,6 +487,7 @@ async function refreshVisionJob() {
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error?.message || "No se pudo consultar la tarea.");
     renderVisionJob(payload.job);
+    if (["queued", "running"].includes(payload.job?.status)) window.setTimeout(refreshVisionJob, 1500);
   } catch (error) {
     $("vision-job-status").textContent = error.message || "No se pudo consultar la tarea.";
   }
