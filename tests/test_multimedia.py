@@ -112,6 +112,51 @@ class MultimediaBridgeTests(unittest.TestCase):
         self.assertEqual(result["status"], "running")
         self.assertEqual(result["queue_position"], 0)
 
+    def test_explicit_preset_mapping_changes_only_selected_input(self):
+        workflow = {
+            "1": {"class_type": "KSampler", "inputs": {"steps": 20, "cfg": 5.0, "seed": 12}},
+            "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}"}}
+        }
+        settings = {"steps": 40, "cfg": 8.0, "seed": 99}
+        mapping = {"steps": {"node_id": "1", "input": "steps"},
+                   "seed": {"node_id": "1", "input": "seed"}}
+        updated = multimedia.apply_media_preset(workflow, settings, mapping)
+        self.assertEqual(updated["1"]["inputs"]["steps"], 40)
+        self.assertEqual(updated["1"]["inputs"]["seed"], 99)
+        self.assertEqual(updated["1"]["inputs"]["cfg"], 5.0)
+        self.assertEqual(workflow["1"]["inputs"]["steps"], 20)
+
+    def test_preset_mapping_rejects_missing_node_or_input(self):
+        workflow = {"1": {"inputs": {"text": "{{PROMPT}}"}}}
+        with self.assertRaises(multimedia.MediaEngineError):
+            multimedia.apply_media_preset(workflow, {"steps": 30}, {
+                "steps": {"node_id": "missing", "input": "steps"}
+            })
+        with self.assertRaises(multimedia.MediaEngineError):
+            multimedia.apply_media_preset(workflow, {"steps": 30}, {
+                "steps": {"node_id": "1", "input": "missing"}
+            })
+
+    def test_preset_mapping_rejects_type_mismatch_and_duplicate_target(self):
+        workflow = {"1": {"inputs": {"steps": 20, "cfg": 5.0, "text": "{{PROMPT}}"}}}
+        with self.assertRaises(multimedia.MediaEngineError):
+            multimedia.apply_media_preset(workflow, {"sampler": "euler"}, {
+                "sampler": {"node_id": "1", "input": "steps"}
+            })
+        with self.assertRaises(multimedia.MediaEngineError):
+            multimedia.apply_media_preset(workflow, {"steps": 30, "cfg": 8.0}, {
+                "steps": {"node_id": "1", "input": "steps"},
+                "cfg": {"node_id": "1", "input": "steps"}
+            })
+
+    def test_media_preset_validation_accepts_node_mapping(self):
+        result = multimedia.validate_media_preset("image", {
+            "width": 1024, "node_mapping": {
+                "width": {"node_id": "5", "input": "width"}
+            }
+        })
+        self.assertEqual(result["settings"]["node_mapping"]["width"]["node_id"], "5")
+
     def test_job_id_rejects_path_traversal(self):
         with self.assertRaises(multimedia.MediaEngineError):
             multimedia.job_status("../secrets")
