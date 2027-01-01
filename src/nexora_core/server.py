@@ -289,7 +289,16 @@ class NexoraHandler(BaseHTTPRequestHandler):
                              "requires_local_test": True}, self._cors_headers)
             return
         if path == "/api/v1/vision/jobs":
-            self._send(200, {"job": self.server.vision_jobs.snapshot()}, self._cors_headers)
+            job = self.server.vision_jobs.snapshot()
+            if job.get("job_id"):
+                try:
+                    self.server.store.save_media_job(
+                        job["job_id"], "image", job.get("prompt", "Imagen creada con NEXORA"),
+                        job.get("status", "unknown"),
+                    )
+                except ValueError:
+                    pass
+            self._send(200, {"job": job}, self._cors_headers)
             return
         if path == "/api/v1/vision/runtime":
             self._send(200, {"runtime": vision_runtime.inspect_runtime(),
@@ -669,6 +678,11 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 asset = self.server.store.save_media_asset(
                     asset_id, job_id, "image", prompt, filename, mime_type, len(raw)
                 )
+                self.server.store.save_media_job(
+                    job_id, "image", prompt, "completed",
+                    [{"source": "vision", "asset_id": asset_id, "filename": filename,
+                      "mime_type": mime_type, "size": len(raw)}],
+                )
                 self.server.vision_jobs.clear(job_id)
             except Exception:
                 if target is not None:
@@ -703,8 +717,18 @@ class NexoraHandler(BaseHTTPRequestHandler):
             options = {key: value for key, value in payload.items() if key != "prompt"}
             try:
                 job = self.server.vision_jobs.start(prompt, **options)
+                self.server.store.save_media_job(
+                    job["job_id"], "image", job["prompt"], job["status"]
+                )
             except VisionJobError as exc:
                 self._send(409, {"error": {"code": "VISION_JOB_REJECTED", "message": str(exc)}}, self._cors_headers)
+                return
+            except (OSError, ValueError):
+                try:
+                    self.server.vision_jobs.cancel(job["job_id"])
+                except (VisionJobError, UnboundLocalError):
+                    pass
+                self._send(500, {"error": {"code": "VISION_HISTORY_SAVE_FAILED", "message": "No se pudo registrar la tarea en el historial local."}}, self._cors_headers)
                 return
             self._send(202, {"job": job}, self._cors_headers)
             return
