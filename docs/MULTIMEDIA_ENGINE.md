@@ -177,3 +177,7 @@ Cuando un preset asigna `seed = -1` a un input de sampler, NEXORA lo sustituye p
 ### Prueba cinematográfica de un clic
 
 Después de consultar el catálogo local y crear el workflow inicial con un checkpoint detectado, el Estudio multimedia ofrece **Generar imagen de prueba cinematográfica**. El botón rellena un prompt de demostración y solicita confirmación antes de enviar la tarea al endpoint autenticado de generaciones. La tarea se ejecuta únicamente en el ComfyUI local configurado; consume recursos de GPU y no descarga modelos. Si no hay workflow inicial cargado, el botón explica el paso que falta. La acción no certifica calidad ni compatibilidad: el resultado depende del checkpoint, backend AMD, versiones y memoria disponibles.
+
+### Editor local de imágenes
+
+La biblioteca multimedia incluye edición no destructiva de imágenes guardadas: ajuste proporcional dentro de un ancho/alto máximo, rotación en incrementos de 90 grados y exportación PNG, JPEG o WebP con calidad ajustable en el backend. Cada edición genera un archivo nuevo y conserva el original. El endpoint autenticado `POST /api/v1/media/library/{asset_id}/edit` acepta `width`, `height`, `rotation`, `format` y `quality`. Se limita la entrada a 100 MB, la imagen a 16 megapíxeles y cada dimensión solicitada a 4096 px. Pillow se incorpora como dependencia de la aplicación. Esta primera fase no edita vídeo, no aplica retoque generativo ni sustituye un editor profesional.
