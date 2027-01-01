@@ -311,6 +311,15 @@ class MultimediaBridgeTests(unittest.TestCase):
         self.assertEqual(result["queue_position"], 2)
         self.assertEqual(result["queue_total"], 2)
 
+    def test_job_status_does_not_claim_running_when_queue_is_unavailable(self):
+        with patch.object(multimedia, "_request", side_effect=[
+            multimedia.MediaEngineError("offline"),
+            multimedia.MediaEngineError("offline")
+        ]):
+            result = multimedia.job_status("job-123")
+        self.assertEqual(result["status"], "unknown")
+        self.assertFalse(result["engine_reachable"])
+
     def test_job_status_reports_running_queue_state(self):
         with patch.object(multimedia, "_request", side_effect=[
             {},
