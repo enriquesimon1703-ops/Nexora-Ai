@@ -82,3 +82,7 @@ The `src/nexora_core/vision_jobs.py` module provides a thread-safe coordinator w
 - No stable-diffusion.cpp binary is bundled or launched by NEXORA yet. No image weights are bundled or downloaded by NEXORA.
 - The API exposes authenticated Vision job status/cancellation and validated save-to-library. Local job metadata and saved asset references persist in the media history.
 - No end-to-end image generation test has passed on the target PC. Therefore image generation remains **not available** until the exact binary/model combination and hardware acceptance gates are completed.
+
+## Explicit CLI compatibility probe
+
+The NEXORA UI now offers a manual, authenticated runtime probe. It validates the managed executable as a Windows PE file and runs only `sd-cli.exe --help` with a 10-second timeout; it does not load weights, download content, or enable generation. The probe reports whether the current help text advertises DGL mode. It never treats the help output as proof of Vulkan support or successful image generation. This is important because upstream documents that its CLI is actively changing and now demonstrates DGL script mode alongside legacy command examples.
