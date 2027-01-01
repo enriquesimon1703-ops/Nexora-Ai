@@ -82,12 +82,20 @@ def validate_opaque_envelope(
         or not _BASE64URL.fullmatch(ciphertext)
     ):
         raise EnvelopeValidationError("ciphertext must be non-empty base64url text.")
+    # Bound attacker-controlled input before decoding to avoid large allocations.
+    max_ciphertext_chars = ((MAX_ENVELOPE_BYTES + 2) // 3) * 4
+    if len(ciphertext) > max_ciphertext_chars:
+        raise EnvelopeValidationError("Envelope exceeds the 256 KiB limit.")
     try:
-        decoded = base64.urlsafe_b64decode(ciphertext + "=" * (-len(ciphertext) % 4))
+        padded = ciphertext + "=" * (-len(ciphertext) % 4)
+        decoded = base64.urlsafe_b64decode(padded)
     except (ValueError, binascii.Error):
         raise EnvelopeValidationError("Invalid ciphertext encoding.") from None
     if not decoded:
         raise EnvelopeValidationError("ciphertext must not be empty.")
+    canonical = base64.urlsafe_b64encode(decoded).decode("ascii").rstrip("=")
+    if ciphertext.rstrip("=") != canonical or len(ciphertext) - len(ciphertext.rstrip("=")) > 2:
+        raise EnvelopeValidationError("Ciphertext encoding is not canonical base64url.")
 
     # Bound the entire canonical outer envelope, not only the encrypted body.
     import json
