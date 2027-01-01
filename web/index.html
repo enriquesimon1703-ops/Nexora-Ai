@@ -134,9 +134,12 @@
               <input id="media-workflow" type="file" accept=".json,application/json">
               <div class="workflow-profile-box">
                 <label for="media-starter-checkpoint">Checkpoint instalado en ComfyUI</label>
-                <input id="media-starter-checkpoint" type="text" maxlength="240" placeholder="Nombre exacto del archivo .safetensors">
-                <button id="media-starter-create" class="secondary" type="button">Crear workflow inicial de imagen</button>
-                <p class="media-message">Usa nodos estándar de ComfyUI. Debes escribir un checkpoint que ya aparezca en el catálogo local.</p>
+                <select id="media-starter-checkpoint"><option value="">Primero consulta los modelos instalados…</option></select>
+                <div class="workflow-profile-actions">
+                  <button id="media-starter-refresh" class="secondary" type="button">Buscar modelos instalados</button>
+                  <button id="media-starter-create" class="secondary" type="button">Crear workflow inicial de imagen</button>
+                </div>
+                <p id="media-starter-status" class="media-message">Consulta el catálogo local de ComfyUI. No descarga modelos ni envía prompts.</p>
               </div>
               <div class="workflow-profile-box">
                 <label for="media-profile-name">Nombre del perfil</label>
