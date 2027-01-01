@@ -813,24 +813,95 @@ window.addEventListener("pywebviewready", () => {
     });
     card.append(save);
   }
+  let mediaCollections = [];
+  async function loadMediaCollections() {
+    if (!state.token) return;
+    const response = await api("/api/v1/media/collections", { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message || "No se pudieron cargar las colecciones.");
+    mediaCollections = data.collections || [];
+    const filter = $("media-library-collection-filter");
+    if (filter) {
+      const selected = filter.value;
+      filter.replaceChildren(new Option("Todas las colecciones", ""));
+      for (const collection of mediaCollections) {
+        filter.add(new Option(collection.name + " (" + collection.asset_count + ")", collection.id));
+      }
+      filter.value = mediaCollections.some(item => item.id === selected) ? selected : "";
+    }
+    const host = $("media-library-collections");
+    if (host) {
+      host.replaceChildren();
+      for (const collection of mediaCollections) {
+        const chip = document.createElement("span");
+        chip.className = "media-library-collection-chip";
+        chip.textContent = collection.name + " · " + collection.asset_count;
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "×";
+        remove.setAttribute("aria-label", "Eliminar colección " + collection.name);
+        remove.addEventListener("click", async () => {
+          if (!window.confirm("¿Eliminar la colección " + collection.name + "? Los archivos no se borrarán.")) return;
+          try {
+            const deleted = await api("/api/v1/media/collections/" + encodeURIComponent(collection.id), { method: "DELETE" });
+            const result = await deleted.json();
+            if (!deleted.ok) throw new Error(result.error?.message || "No se pudo eliminar la colección.");
+            await loadMediaLibrary();
+          } catch (error) { setMessage(error.message || "No se pudo eliminar la colección."); }
+        });
+        chip.append(remove);
+        host.append(chip);
+      }
+    }
+    return mediaCollections;
+  }
+  async function saveMediaAssetMetadata(assetId, isFavorite, tags, collectionIds) {
+    const response = await api("/api/v1/media/library/" + encodeURIComponent(assetId) + "/metadata", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_favorite: isFavorite, tags, collection_ids: collectionIds })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message || "No se pudieron guardar los cambios.");
+    return data.asset;
+  }
   async function loadMediaLibrary() {
     if (!libraryHost || !state.token) return;
+    await loadMediaCollections();
     const params = new URLSearchParams();
     if (libraryKind?.value) params.set("kind", libraryKind.value);
     if (librarySearch?.value.trim()) params.set("q", librarySearch.value.trim());
+    const collectionFilter = $("media-library-collection-filter")?.value;
+    const tagFilter = $("media-library-tag-filter")?.value;
+    if (collectionFilter) params.set("collection_id", collectionFilter);
+    if (tagFilter) params.set("tag", tagFilter);
+    if ($("media-library-favorites-only")?.checked) params.set("favorite", "true");
     params.set("limit", "50");
     const response = await api("/api/v1/media/library?" + params.toString(), { cache: "no-store" });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error?.message || "No se pudo cargar la biblioteca.");
     libraryHost.replaceChildren();
     const assets = data.assets || [];
+    const tagFilterSelect = $("media-library-tag-filter");
+    if (tagFilterSelect) {
+      const selectedTag = tagFilterSelect.value;
+      const allTags = [...new Set(assets.flatMap(asset => asset.tags || []))].sort((a,b) => a.localeCompare(b));
+      tagFilterSelect.replaceChildren(new Option("Todas las etiquetas", ""));
+      for (const tag of allTags) tagFilterSelect.add(new Option(tag, tag));
+      tagFilterSelect.value = allTags.includes(selectedTag) ? selectedTag : "";
+    }
     if (!assets.length) {
-      libraryHost.textContent = "No hay archivos guardados que coincidan con la búsqueda.";
+      libraryHost.textContent = "No hay archivos guardados que coincidan con los filtros.";
       return;
     }
     for (const asset of assets) {
       const card = document.createElement("article");
       card.className = "media-library-card";
+      const prompt = document.createElement("p");
+      prompt.textContent = asset.prompt;
+      const meta = document.createElement("small");
+      meta.textContent = (asset.kind === "video" ? "Vídeo" : "Imagen") + " · " +
+        (asset.size / (1024 * 1024)).toFixed(2) + " MB · " +
+        new Date(asset.created_at).toLocaleString();
       const previewButton = document.createElement("button");
       previewButton.type = "button";
       previewButton.className = "secondary";
@@ -840,8 +911,7 @@ window.addEventListener("pywebviewready", () => {
         try {
           const fileResponse = await api("/api/v1/media/library/" + encodeURIComponent(asset.id) + "/file", { cache: "no-store" });
           if (!fileResponse.ok) throw new Error("El archivo no está disponible en el disco.");
-          const blob = await fileResponse.blob();
-          const objectUrl = URL.createObjectURL(blob);
+          const objectUrl = URL.createObjectURL(await fileResponse.blob());
           if (asset.mime_type.startsWith("image/")) {
             const preview = document.createElement("img");
             preview.src = objectUrl;
@@ -865,13 +935,47 @@ window.addEventListener("pywebviewready", () => {
           previewButton.disabled = false;
         }
       });
-      card.append(previewButton);
-      const prompt = document.createElement("p");
-      prompt.textContent = asset.prompt;
-      const meta = document.createElement("small");
-      meta.textContent = (asset.kind === "video" ? "Vídeo" : "Imagen") + " · " +
-        (asset.size / (1024 * 1024)).toFixed(2) + " MB · " +
-        new Date(asset.created_at).toLocaleString();
+      const favorite = document.createElement("button");
+      favorite.type = "button";
+      favorite.className = "secondary";
+      favorite.textContent = asset.is_favorite ? "★ Quitar de favoritos" : "☆ Añadir a favoritos";
+      favorite.setAttribute("aria-pressed", String(asset.is_favorite));
+      favorite.addEventListener("click", async () => {
+        favorite.disabled = true;
+        try {
+          await saveMediaAssetMetadata(asset.id, !asset.is_favorite, asset.tags || [], (asset.collections || []).map(item => item.id));
+          await loadMediaLibrary();
+        } catch (error) { setMessage(error.message || "No se pudo actualizar el favorito."); favorite.disabled = false; }
+      });
+      const tagsInput = document.createElement("input");
+      tagsInput.type = "text";
+      tagsInput.maxLength = 620;
+      tagsInput.placeholder = "Etiquetas separadas por comas";
+      tagsInput.value = (asset.tags || []).join(", ");
+      tagsInput.setAttribute("aria-label", "Etiquetas del archivo");
+      const collectionSelect = document.createElement("select");
+      collectionSelect.multiple = true;
+      collectionSelect.size = Math.min(3, Math.max(2, mediaCollections.length));
+      collectionSelect.setAttribute("aria-label", "Colecciones del archivo");
+      for (const collection of mediaCollections) {
+        const option = new Option(collection.name, collection.id);
+        option.selected = (asset.collections || []).some(item => item.id === collection.id);
+        collectionSelect.add(option);
+      }
+      const saveMetadata = document.createElement("button");
+      saveMetadata.type = "button";
+      saveMetadata.className = "secondary";
+      saveMetadata.textContent = "Guardar etiquetas y colecciones";
+      saveMetadata.addEventListener("click", async () => {
+        const tags = tagsInput.value.split(",").map(value => value.trim()).filter(Boolean);
+        const collectionIds = [...collectionSelect.selectedOptions].map(option => option.value);
+        saveMetadata.disabled = true;
+        try {
+          await saveMediaAssetMetadata(asset.id, asset.is_favorite, tags, collectionIds);
+          await loadMediaLibrary();
+          setMessage("Organización del archivo guardada.");
+        } catch (error) { setMessage(error.message || "No se pudieron guardar los cambios."); saveMetadata.disabled = false; }
+      });
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "secondary";
@@ -884,12 +988,11 @@ window.addEventListener("pywebviewready", () => {
           const result = await deleted.json();
           if (!deleted.ok) throw new Error(result.error?.message || "No se pudo eliminar el archivo.");
           await loadMediaLibrary();
-        } catch (error) {
-          setMessage(error.message || "No se pudo eliminar el archivo.");
-          remove.disabled = false;
-        }
+        } catch (error) { setMessage(error.message || "No se pudo eliminar el archivo."); remove.disabled = false; }
       });
-      card.append(prompt, meta, remove);
+      const tagsLabel = document.createElement("small");
+      tagsLabel.textContent = (asset.tags || []).length ? "Etiquetas: " + asset.tags.join(", ") : "Sin etiquetas";
+      card.append(previewButton, prompt, meta, favorite, tagsLabel, tagsInput, collectionSelect, saveMetadata, remove);
       libraryHost.append(card);
     }
   }
@@ -1818,6 +1921,25 @@ window.addEventListener("pywebviewready", () => {
       button.disabled = false;
     }
   });
+  $("media-library-create-collection").addEventListener("click", async () => {
+    const input = $("media-library-new-collection");
+    const name = input.value.trim();
+    if (!name) { setMessage("Escribe un nombre para la colección."); return; }
+    try {
+      const response = await api("/api/v1/media/collections", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message || "No se pudo crear la colección.");
+      input.value = "";
+      await loadMediaLibrary();
+      setMessage("Colección creada.");
+    } catch (error) { setMessage(error.message || "No se pudo crear la colección."); }
+  });
+  $("media-library-collection-filter")?.addEventListener("change", () => loadMediaLibrary().catch(error => setMessage(error.message)));
+  $("media-library-tag-filter")?.addEventListener("change", () => loadMediaLibrary().catch(error => setMessage(error.message)));
+  $("media-library-favorites-only")?.addEventListener("change", () => loadMediaLibrary().catch(error => setMessage(error.message)));
   $("media-library-refresh").addEventListener("click", async () => {
     const refresh = $("media-library-refresh");
     refresh.disabled = true;
