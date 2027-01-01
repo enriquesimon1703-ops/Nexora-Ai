@@ -584,7 +584,8 @@ class ConversationStore:
             raise ValueError("La huella de clave debe ser SHA-256 hexadecimal.")
         requested = ["chat:read_write"] if permissions is None else permissions
         if (not isinstance(requested, list) or len(requested) > 1
-                or any(item not in self.DEVICE_PERMISSIONS for item in requested)
+                or any(not isinstance(item, str) or item not in self.DEVICE_PERMISSIONS
+                       for item in requested)
                 or len(set(requested)) != len(requested)):
             raise ValueError("Permisos de dispositivo no válidos.")
         now = self._now()
