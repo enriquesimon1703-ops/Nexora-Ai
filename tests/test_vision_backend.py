@@ -1,0 +1,47 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from nexora_core.vision_backend import inspect_backend
+
+
+class VisionBackendInventoryTests(unittest.TestCase):
+    def test_missing_runtime_and_models_are_reported_without_generation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = inspect_backend(Path(directory))
+        self.assertEqual(result["status"], "backend_missing")
+        self.assertFalse(result["backend_installed"])
+        self.assertEqual(result["model_count"], 0)
+        self.assertFalse(result["generation_available"])
+
+    def test_inventory_detects_managed_executable_and_model(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "vision"
+            runtime = root / "runtime"
+            models = root / "models"
+            runtime.mkdir(parents=True)
+            models.mkdir(parents=True)
+            (runtime / "sd-cli.exe").write_bytes(b"not executed")
+            (models / "sample.safetensors").write_bytes(b"model placeholder")
+            result = inspect_backend(Path(directory))
+        self.assertEqual(result["status"], "requires_hardware_test")
+        self.assertTrue(result["backend_installed"])
+        self.assertEqual(result["backend_executable"], "sd-cli.exe")
+        self.assertEqual(result["models"][0]["format"], "safetensors")
+        self.assertFalse(result["generation_available"])
+
+    def test_inventory_ignores_unrecognized_and_empty_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            models = Path(directory) / "vision" / "models"
+            models.mkdir(parents=True)
+            (models / "notes.txt").write_text("not a model", encoding="utf-8")
+            (models / "empty.gguf").write_bytes(b"")
+            result = inspect_backend(Path(directory))
+        self.assertEqual(result["model_count"], 0)
+        self.assertEqual(result["status"], "backend_missing")
+
+
+if __name__ == "__main__":
+    unittest.main()
