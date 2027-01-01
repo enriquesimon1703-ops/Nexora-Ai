@@ -1042,6 +1042,28 @@ window.addEventListener("pywebviewready", () => {
     } catch (error) { setMessage(error.message); }
     finally { remove.disabled = false; }
   });
+  const mediaTemplates = {
+    image_portrait: {kind:"image",name:"Retrato detallado",settings:{aspect_ratio:"2:3",width:1024,height:1536,steps:32,cfg:6.5,sampler:"euler",seed:-1}},
+    image_landscape: {kind:"image",name:"Paisaje cinematográfico",settings:{aspect_ratio:"16:9",width:1536,height:896,steps:30,cfg:7,sampler:"euler",seed:-1}},
+    image_fast: {kind:"image",name:"Borrador rápido",settings:{aspect_ratio:"1:1",width:768,height:768,steps:18,cfg:6,sampler:"euler",seed:-1}},
+    video_cinematic: {kind:"video",name:"Vídeo cinemático",settings:{aspect_ratio:"16:9",width:1024,height:576,steps:28,cfg:6.5,sampler:"euler",seed:-1,frames:49}},
+    video_vertical: {kind:"video",name:"Vídeo vertical corto",settings:{aspect_ratio:"9:16",width:576,height:1024,steps:24,cfg:6,sampler:"euler",seed:-1,frames:65}}
+  };
+  $("media-template-apply").addEventListener("click", () => {
+    const key = $("media-template-select").value;
+    const template = mediaTemplates[key];
+    if (!template) { setMessage("Selecciona una plantilla rápida."); return; }
+    if (template.kind !== $("media-kind").value) {
+      $("media-kind").value = template.kind;
+      activeWorkflow = null;
+      refreshProfiles().catch(error => setMessage(error.message));
+      refreshPresets().catch(error => setMessage(error.message));
+    }
+    applyPresetSettings(template.settings);
+    $("media-preset-name").value = template.name;
+    renderMappingPreview();
+    setMessage("Plantilla aplicada: " + template.name + ". Revisa los valores y las vinculaciones del workflow antes de generar.");
+  });
   let presets = [];
   const presetSelect = $("media-preset-select");
   function readPresetSettings() {
