@@ -31,7 +31,7 @@ class VisionProbeTests(unittest.TestCase):
         self.assertFalse(result["vulkan_confirmed"])
         self.assertFalse(result["generation_enabled"])
         args, kwargs = run.call_args
-        self.assertEqual(args[0], [str(exe), "--help"])
+        self.assertEqual(args[0], [str(exe), "-h"])
         self.assertFalse(kwargs["shell"])
         self.assertLessEqual(kwargs["timeout"], 10)
 
