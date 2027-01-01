@@ -147,6 +147,51 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIsNone(self.server.store.get_media_asset(asset["id"]))
 
+    def test_local_image_editor_resizes_proportionally_and_exports_webp(self):
+        import io
+        from PIL import Image
+        from nexora_core.image_editor import edit_image
+        source = io.BytesIO()
+        Image.new("RGB", (200, 100), "blue").save(source, format="PNG")
+        output, mime, extension = edit_image(
+            source.getvalue(), width=100, height=100, output_format="webp"
+        )
+        self.assertEqual(mime, "image/webp")
+        self.assertEqual(extension, "webp")
+        with Image.open(io.BytesIO(output)) as edited:
+            self.assertEqual(edited.size, (100, 50))
+            self.assertEqual(edited.format, "WEBP")
+
+    def test_local_image_editor_flattens_transparency_for_jpeg(self):
+        import io
+        from PIL import Image
+        from nexora_core.image_editor import edit_image
+        source = io.BytesIO()
+        Image.new("RGBA", (80, 80), (255, 0, 0, 100)).save(source, format="PNG")
+        output, mime, extension = edit_image(
+            source.getvalue(), output_format="jpeg", quality=85
+        )
+        self.assertEqual(mime, "image/jpeg")
+        self.assertEqual(extension, "jpeg")
+        with Image.open(io.BytesIO(output)) as edited:
+            self.assertEqual(edited.mode, "RGB")
+            self.assertEqual(edited.format, "JPEG")
+
+    def test_local_image_editor_rejects_unsafe_edit_options(self):
+        import io
+        from PIL import Image
+        from nexora_core.image_editor import ImageEditError, edit_image
+        source = io.BytesIO()
+        Image.new("RGB", (80, 80), "red").save(source, format="PNG")
+        for options in (
+            {"rotation": 45},
+            {"output_format": "bmp"},
+            {"width": 32},
+            {"quality": 99},
+        ):
+            with self.subTest(options=options), self.assertRaises(ImageEditError):
+                edit_image(source.getvalue(), **options)
+
     def test_image_edit_api_creates_new_asset_and_preserves_original(self):
         import io
         from pathlib import Path
