@@ -1268,7 +1268,8 @@ window.addEventListener("pywebviewready", () => {
           " · Modelos sin confirmar: " + result.summary.models_unverified +
           " · Tipos de nodo encontrados: " + result.summary.nodes_found +
           " · Tipos de nodo sin confirmar: " + result.summary.nodes_unverified +
-          " · Nodos con entradas obligatorias faltantes: " + (result.summary.nodes_incompatible || 0);
+          " · Nodos con entradas obligatorias faltantes: " + (result.summary.nodes_incompatible || 0) +
+          " · Esquemas de nodo sin confirmar: " + (result.summary.nodes_schema_unverified || 0);
         reportHost.append(summary);
       }
       const addList = (title, items, renderItem) => {
