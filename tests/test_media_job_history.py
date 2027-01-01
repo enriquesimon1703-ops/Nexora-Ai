@@ -34,6 +34,31 @@ class MediaJobHistoryTests(unittest.TestCase):
         self.assertEqual(self.store.get_media_job("job_456")["outputs"][0]["filename"], "clip.mp4")
         self.assertEqual(self.store.list_media_jobs()[0]["status"], "completed")
 
+    def test_media_asset_persists_searches_and_deletes(self):
+        asset_id = "4f64e92d-a9c0-4f1f-9c0d-0a2e6b20f2f8"
+        asset = self.store.save_media_asset(
+            asset_id, "job_123", "image", "A lighthouse at sunset",
+            asset_id + ".png", "image/png", 1234
+        )
+        reopened = ConversationStore(self.store.db_path)
+        self.assertEqual(reopened.get_media_asset(asset_id)["filename"], asset["filename"])
+        self.assertEqual(reopened.list_media_assets(kind="image")[0]["id"], asset_id)
+        self.assertEqual(reopened.list_media_assets(query="lighthouse")[0]["prompt"], "A lighthouse at sunset")
+        self.assertEqual(reopened.list_media_assets(kind="video"), [])
+        self.assertTrue(reopened.delete_media_asset(asset_id))
+        self.assertIsNone(reopened.get_media_asset(asset_id))
+
+    def test_media_asset_rejects_unsafe_filename_and_type(self):
+        asset_id = "4f64e92d-a9c0-4f1f-9c0d-0a2e6b20f2f8"
+        with self.assertRaises(ValueError):
+            self.store.save_media_asset(
+                asset_id, "job_123", "image", "prompt", "../outside.png", "image/png", 100
+            )
+        with self.assertRaises(ValueError):
+            self.store.save_media_asset(
+                asset_id, "job_123", "image", "prompt", asset_id + ".mp4", "video/mp4", 100
+            )
+
     def test_media_job_validation_and_delete(self):
         with self.assertRaises(ValueError):
             self.store.save_media_job("../bad", "image", "prompt")
