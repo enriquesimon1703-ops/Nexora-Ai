@@ -621,7 +621,8 @@ def job_status(job_id: str) -> dict[str, Any]:
         try:
             queue_state = _queue_position(job_id)
         except MediaEngineError:
-            queue_state = {"status": "running", "queue_position": None, "queue_total": None}
+            queue_state = {"status": "unknown", "queue_position": None, "queue_total": None,
+                           "engine_reachable": False}
         return {"job_id": job_id, **queue_state, "outputs": [], "local_only": True}
     status = item.get("status", {})
     status_text = status.get("status_str", "completed") if isinstance(status, dict) else "completed"
