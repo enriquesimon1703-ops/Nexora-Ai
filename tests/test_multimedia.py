@@ -93,6 +93,22 @@ class MultimediaBridgeTests(unittest.TestCase):
         self.assertEqual(result["summary"]["models_found"], 1)
         self.assertEqual(result["summary"]["nodes_found"], 3)
 
+    def test_dependency_check_normalizes_windows_model_paths(self):
+        workflow = {
+            "1": {"class_type": "CheckpointLoaderSimple", "inputs": {
+                "ckpt_name": r"folder\\base.safetensors"
+            }},
+            "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}"}}
+        }
+        with patch.object(multimedia, "engine_status", return_value={"available": True}), \\
+             patch.object(multimedia, "_request_json", side_effect=[
+                 ["base.safetensors"],
+                 {"CheckpointLoaderSimple": {"input": {}}},
+                 {"CLIPTextEncode": {"input": {}}}
+             ]):
+            result = multimedia.check_workflow_dependencies("image", workflow)
+        self.assertEqual(result["models"][0]["status"], "available")
+
     def test_dependency_check_does_not_claim_unknown_model_is_installed(self):
         workflow = {
             "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "missing.safetensors"}},
