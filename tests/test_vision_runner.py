@@ -24,7 +24,8 @@ class VisionRunnerTests(unittest.TestCase):
         command = build_generation_command(
             Path("sd-cli.exe"), Path("model.safetensors"), Path("output.png"),
             'a peaceful landscape; "sunset"', negative_prompt="blur",
-            width=768, height=512, steps=24, seed=123,\n            capabilities=self.CAPABILITIES,
+            width=768, height=512, steps=24, seed=123,
+            capabilities=self.CAPABILITIES,
         )
         self.assertIsInstance(command, list)
         self.assertEqual(command[0], "sd-cli.exe")
@@ -46,7 +47,8 @@ class VisionRunnerTests(unittest.TestCase):
             with self.subTest(kwargs=kwargs), self.assertRaises(VisionGenerationError):
                 build_generation_command(
                     Path("sd-cli.exe"), Path("model.safetensors"),
-                    Path("output.png"), kwargs.pop("prompt", "landscape"),\n                    capabilities=self.CAPABILITIES, **kwargs
+                    Path("output.png"), kwargs.pop("prompt", "landscape"),
+                    capabilities=self.CAPABILITIES, **kwargs
                 )
 
     def test_generate_image_runs_managed_executable_and_returns_validated_png(self):
@@ -75,7 +77,7 @@ class VisionRunnerTests(unittest.TestCase):
             with patch("nexora_core.vision_runner.subprocess.Popen", side_effect=fake_popen) as run:
                 result = generate_image(
                     "a calm mountain lake", model_name="sample.safetensors",
-                    data_dir=Path(directory),
+                    data_dir=Path(directory), capabilities=self.CAPABILITIES,
                 )
 
             run.assert_called_once()
