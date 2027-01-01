@@ -23,6 +23,7 @@ from . import multimedia, workflow_catalog, image_editor, vision_runtime, vision
 from .model import configure_provider, load_model_from_env
 from .storage import ConversationStore
 from .vision_jobs import VisionJobManager, VisionJobError
+from .vision_setup import inspect_setup, prepare_setup, VisionSetupError
 
 MAX_BODY_BYTES = 64 * 1024
 MAX_DOCUMENT_REQUEST_BYTES = 7 * 1024 * 1024
@@ -301,6 +302,10 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 except ValueError:
                     pass
             self._send(200, {"job": job}, self._cors_headers)
+            return
+        if path == "/api/v1/vision/setup":
+            result = inspect_setup(self.server.store.db_path.parent)
+            self._send(200, {"setup": result}, self._cors_headers)
             return
         if path == "/api/v1/vision/runtime":
             self._send(200, {"runtime": vision_runtime.inspect_runtime(),
@@ -631,6 +636,20 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if not self._authorized():
             return
         path = urlparse(self.path).path
+        if path == "/api/v1/vision/setup/prepare":
+            payload = self._read_json(max_bytes=1024)
+            if payload is None:
+                return
+            if payload:
+                self._send(400, {"error": {"code": "INVALID_VISION_SETUP_OPTIONS", "message": "La preparación no acepta opciones externas."}}, self._cors_headers)
+                return
+            try:
+                result = prepare_setup(self.server.store.db_path.parent)
+            except VisionSetupError as exc:
+                self._send(400, {"error": {"code": "VISION_SETUP_FAILED", "message": str(exc)}}, self._cors_headers)
+                return
+            self._send(200, {"setup": result}, self._cors_headers)
+            return
         vision_save_suffix = "/save"
         vision_save_prefix = "/api/v1/vision/jobs/"
         if path.startswith(vision_save_prefix) and path.endswith(vision_save_suffix):
