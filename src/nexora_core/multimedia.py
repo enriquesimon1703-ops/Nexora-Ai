@@ -125,22 +125,29 @@ def check_workflow_dependencies(kind: str, workflow: dict[str, Any]) -> dict[str
             node_info = info.get(str(class_type), {}) if exists else {}
             schema = node_info.get("input", {}) if isinstance(node_info, dict) else {}
             required = schema.get("required") if isinstance(schema, dict) else None
-            workflow_inputs = workflow.get(next(
-                (node_id for node_id, node in workflow.items()
-                 if isinstance(node, dict) and str(node.get("class_type")) == str(class_type)),
-                ""
-            ), {}).get("inputs", {})
-            if isinstance(required, dict) and isinstance(workflow_inputs, dict):
-                missing = sorted(str(name) for name in required if name not in workflow_inputs)
-                compatibility = "incompatible" if missing else "compatible"
+            matching_nodes = [
+                (str(node_id), node.get("inputs", {}))
+                for node_id, node in workflow.items()
+                if isinstance(node, dict) and str(node.get("class_type")) == str(class_type)
+            ]
+            if isinstance(required, dict) and matching_nodes:
+                missing_by_node = {
+                    node_id: sorted(str(name) for name in required if name not in inputs)
+                    for node_id, inputs in matching_nodes if isinstance(inputs, dict)
+                }
+                missing_by_node = {node_id: names for node_id, names in missing_by_node.items() if names}
+                missing = sorted({name for names in missing_by_node.values() for name in names})
+                compatibility = "incompatible" if missing_by_node else "compatible"
             else:
                 missing = []
+                missing_by_node = {}
                 compatibility = "unknown"
             node_results.append({
                 "class_type": str(class_type),
                 "status": "available" if exists else "unknown",
                 "compatibility": compatibility,
                 "missing_required_inputs": missing,
+                "missing_by_node": missing_by_node,
                 "detail": ("Faltan entradas obligatorias: " + ", ".join(missing))
                     if missing else ("Entradas obligatorias presentes." if compatibility == "compatible"
                                      else "ComfyUI no expuso un esquema verificable para este nodo.")
@@ -211,7 +218,10 @@ def build_media_setup_plan(kind: str, workflow: dict[str, Any]) -> dict[str, Any
                 "detail": "No se confirmó este tipo de nodo en la API local. Revisa si pertenece a ComfyUI estándar o a una extensión; verifica su fuente, compatibilidad y versión antes de instalar.",
             })
         elif node.get("compatibility") == "incompatible":
-            missing = ", ".join(node.get("missing_required_inputs", []))
+            missing = "; ".join(
+                "nodo " + node_id + ": " + ", ".join(names)
+                for node_id, names in node.get("missing_by_node", {}).items()
+            ) or ", ".join(node.get("missing_required_inputs", []))
             steps.append({
                 "id": "node-inputs-" + str(index),
                 "status": "required",
