@@ -117,3 +117,9 @@
 .node-mapping-row small{grid-column:2;color:#8995aa;font-size:10px}
 .media-mapping-advanced{margin-top:2px}
 .media-mapping-advanced textarea{margin-top:8px}
+
+.media-mapping-preview{display:grid;gap:5px;padding:10px;border:1px solid #35415a;border-radius:8px;background:#0a111d;font-size:10px;overflow-wrap:anywhere}
+.media-mapping-preview strong{font-size:11px;color:#dce7fa}
+.mapping-preview-row{margin:0;color:#aebbd2;line-height:1.5}
+.mapping-error{margin:0;color:#ff9b9b;line-height:1.5}
+.media-mapping-preview[data-invalid="true"]{border-color:#9b4545;background:#211014}
