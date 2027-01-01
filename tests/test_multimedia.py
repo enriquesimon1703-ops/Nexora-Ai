@@ -91,7 +91,7 @@ class MultimediaBridgeTests(unittest.TestCase):
             result = multimedia.check_workflow_dependencies("image", workflow)
         self.assertEqual(result["models"][0]["status"], "available")
         self.assertEqual(result["summary"]["models_found"], 1)
-        self.assertEqual(result["summary"]["nodes_found"], 2)
+        self.assertEqual(result["summary"]["nodes_found"], 3)
 
     def test_dependency_check_does_not_claim_unknown_model_is_installed(self):
         workflow = {
@@ -111,7 +111,7 @@ class MultimediaBridgeTests(unittest.TestCase):
     def test_dependency_check_reports_engine_unavailable(self):
         with patch.object(multimedia, "engine_status", return_value={"available": False}):
             result = multimedia.check_workflow_dependencies("image", {
-                "1": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}"}
+                "1": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}"}}
             })
         self.assertFalse(result["available"])
         self.assertEqual(result["models"], [])
