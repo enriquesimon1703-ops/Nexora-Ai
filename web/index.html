@@ -205,7 +205,15 @@
                 <div class="media-library-filters">
                   <input id="media-library-search" type="search" maxlength="200" placeholder="Buscar por descripción o prompt" aria-label="Buscar en biblioteca multimedia">
                   <select id="media-library-kind" aria-label="Filtrar tipo de archivo"><option value="">Todos</option><option value="image">Imágenes</option><option value="video">Vídeos</option></select>
+                  <select id="media-library-collection-filter" aria-label="Filtrar colección"><option value="">Todas las colecciones</option></select>
+                  <select id="media-library-tag-filter" aria-label="Filtrar etiqueta"><option value="">Todas las etiquetas</option></select>
+                  <label class="media-favorite-filter"><input id="media-library-favorites-only" type="checkbox"> Solo favoritos</label>
                 </div>
+                <div class="media-library-collection-create">
+                  <input id="media-library-new-collection" type="text" maxlength="60" placeholder="Nombre de nueva colección" aria-label="Nombre de nueva colección">
+                  <button id="media-library-create-collection" class="secondary" type="button">Crear colección</button>
+                </div>
+                <div id="media-library-collections" class="media-library-collections" aria-live="polite"></div>
                 <p class="media-message">Guarda aquí los resultados que quieras conservar. Los archivos se copian al almacenamiento local de NEXORA y ocupan espacio en el disco.</p>
                 <div id="media-library-items" class="media-library-items" aria-live="polite">Todavía no hay archivos guardados.</div>
               </section>
