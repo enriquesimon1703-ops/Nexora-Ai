@@ -67,6 +67,83 @@ def _request(path: str, payload: dict[str, Any] | None = None, timeout: int = 8)
     return value
 
 
+def _request_json(path: str, timeout: int = 8) -> Any:
+    """Read a bounded JSON value from the local ComfyUI API."""
+    request = urllib.request.Request(_base_url() + path, headers={"Accept": "application/json"})
+    try:
+        with _open_local(request, timeout=timeout) as response:
+            raw = response.read(MAX_WORKFLOW_BYTES + 1)
+        if len(raw) > MAX_WORKFLOW_BYTES:
+            raise MediaEngineError("La respuesta del motor multimedia supera el límite permitido.")
+        return json.loads(raw.decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise MediaEngineError("No se pudo consultar ComfyUI local. Comprueba que esté iniciado.") from exc
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise MediaEngineError("ComfyUI devolvió una respuesta no válida.") from exc
+
+
+def check_workflow_dependencies(report: dict[str, Any]) -> dict[str, Any]:
+    """Compare inspected workflow references with local ComfyUI model and node catalogs."""
+    if not isinstance(report, dict) or report.get("valid") is not True:
+        raise MediaEngineError("Primero debes analizar un workflow válido.")
+    status = engine_status()
+    if not status.get("available"):
+        return {"available": False, "models": [], "nodes": [],
+                "message": "ComfyUI no está disponible; no se pudo comprobar el inventario local."}
+    folder_by_input = {
+        "ckpt_name": "checkpoints", "checkpoint": "checkpoints",
+        "lora_name": "loras", "vae_name": "vae",
+        "unet_name": "diffusion_models", "model_name": "checkpoints",
+        "control_net_name": "controlnet", "embedding": "embeddings",
+        "upscale_model": "upscale_models"
+    }
+    folders: dict[str, set[str]] = {}
+    model_results = []
+    for reference in report.get("model_references", [])[:100]:
+        input_name = str(reference.get("input", "")).lower()
+        folder = folder_by_input.get(input_name)
+        if folder is None:
+            model_results.append({**reference, "status": "unknown",
+                                  "detail": "No se pudo asociar esta entrada a una carpeta estándar."})
+            continue
+        if folder not in folders:
+            try:
+                listing = _request_json("/models/" + quote(folder, safe=""))
+                folders[folder] = {str(item).replace("\\\\", "/").split("/")[-1].casefold()
+                                   for item in listing if isinstance(item, str)} if isinstance(listing, list) else set()
+            except MediaEngineError:
+                folders[folder] = set()
+        found = str(reference.get("value", "")).replace("\\\\", "/").split("/")[-1].casefold()
+        model_results.append({**reference,
+            "status": "available" if found in folders[folder] else "missing_or_unverified",
+            "detail": "Encontrado en el catálogo local." if found in folders[folder]
+                      else "No aparece en el catálogo consultado; revisa carpeta, subcarpeta o nombre."})
+    node_results = []
+    for class_type in report.get("node_types", [])[:200]:
+        try:
+            info = _request_json("/object_info/" + quote(str(class_type), safe=""))
+            exists = isinstance(info, dict) and str(class_type) in info
+            node_results.append({"class_type": str(class_type),
+                                 "status": "available" if exists else "unknown"})
+        except MediaEngineError:
+            node_results.append({"class_type": str(class_type), "status": "unknown"})
+    return {
+        "available": True, "provider": "ComfyUI", "local_only": True,
+        "models": model_results, "nodes": node_results,
+        "summary": {
+            "models_found": sum(item["status"] == "available" for item in model_results),
+            "models_unverified": sum(item["status"] != "available" for item in model_results),
+            "nodes_found": sum(item["status"] == "available" for item in node_results),
+            "nodes_unverified": sum(item["status"] != "available" for item in node_results)
+        },
+        "limitations": [
+            "Un modelo no encontrado puede estar en otra carpeta o usar un nombre distinto; no se descarga automáticamente.",
+            "ComfyUI puede no exponer información completa de todos los nodos o catálogos.",
+            "La presencia de un nodo o archivo no garantiza compatibilidad de versiones, arquitectura o memoria GPU."
+        ]
+    }
+
+
 def engine_status() -> dict[str, Any]:
     try:
         _request("/system_stats")
