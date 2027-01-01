@@ -240,7 +240,7 @@ class NexoraHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/v1/media/workflows/starter":
             checkpoint = parse_qs(urlparse(self.path).query).get("checkpoint", [""])[0].strip()
-            if not checkpoint or len(checkpoint) > 240 or "/" in checkpoint or "\\\\" in checkpoint:
+            if not checkpoint or len(checkpoint) > 240 or "/" in checkpoint or chr(92) in checkpoint:
                 self._send(400, {"error": {"code": "INVALID_CHECKPOINT", "message": "Indica el nombre exacto de un checkpoint instalado."}}, self._cors_headers)
                 return
             try:
