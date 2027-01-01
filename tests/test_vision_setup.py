@@ -26,6 +26,16 @@ class VisionSetupTests(unittest.TestCase):
             self.assertFalse(result["ready"])
             self.assertFalse(root.exists())
 
+    def test_inspection_marks_symlinked_folder_unsafe(self):
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as outside:
+            base = Path(directory) / "data"
+            vision = base / "vision"
+            vision.mkdir(parents=True)
+            (vision / "models").symlink_to(Path(outside), target_is_directory=True)
+            result = inspect_setup(base)
+            self.assertEqual(result["folders"]["models"]["status"], "unsafe")
+            self.assertFalse(result["folders"]["models"]["ready"])
+
     def test_rejects_symlinked_vision_folder(self):
         with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as outside:
             base = Path(directory) / "data"
