@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,6 +13,7 @@ from nexora_core.vision_runner import (
     VisionGenerationError,
     build_generation_command,
     generate_image,
+    _wait_for_process,
 )
 
 
@@ -55,14 +57,17 @@ class VisionRunnerTests(unittest.TestCase):
             (runtime / "sd-cli.exe").write_bytes(b"executable placeholder")
             (models / "sample.safetensors").write_bytes(b"model placeholder")
 
-            def fake_run(command, **kwargs):
+            def fake_popen(command, **kwargs):
                 output = Path(command[command.index("-o") + 1])
                 Image.new("RGB", (512, 512), "navy").save(output, format="PNG")
                 self.assertFalse(kwargs["shell"])
                 self.assertEqual(kwargs["stdin"], __import__("subprocess").DEVNULL)
-                return SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
+                return SimpleNamespace(
+                    args=command, returncode=0, poll=lambda: 0,
+                    communicate=lambda **_kwargs: (None, None),
+                )
 
-            with patch("nexora_core.vision_runner.subprocess.run", side_effect=fake_run) as run:
+            with patch("nexora_core.vision_runner.subprocess.Popen", side_effect=fake_popen) as run:
                 result = generate_image(
                     "a calm mountain lake", model_name="sample.safetensors",
                     data_dir=Path(directory),
@@ -73,6 +78,38 @@ class VisionRunnerTests(unittest.TestCase):
             self.assertEqual(result["engine"], "stable-diffusion.cpp")
             self.assertGreater(len(result["image_bytes"]), 0)
             self.assertFalse((root / "output" / result["filename"]).exists())
+
+
+    def test_wait_for_process_terminates_owned_process_when_cancelled(self):
+        class FakeProcess:
+            args = ["sd-cli.exe"]
+            returncode = None
+
+            def __init__(self):
+                self.terminated = False
+                self.killed = False
+
+            def poll(self):
+                return self.returncode
+
+            def terminate(self):
+                self.terminated = True
+                self.returncode = -15
+
+            def kill(self):
+                self.killed = True
+                self.returncode = -9
+
+            def communicate(self, timeout=None):
+                return (None, None)
+
+        process = FakeProcess()
+        cancel = threading.Event()
+        cancel.set()
+        with self.assertRaises(VisionGenerationError):
+            _wait_for_process(process, cancel_event=cancel)
+        self.assertTrue(process.terminated)
+        self.assertFalse(process.killed)
 
     def test_generate_image_rejects_model_path_traversal(self):
         with tempfile.TemporaryDirectory() as directory:
