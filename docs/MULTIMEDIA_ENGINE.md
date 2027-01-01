@@ -116,3 +116,10 @@ For an AMD Radeon RX 7900 XT/XTX, the assistant calls out the AMD/ROCm route and
 
 The desktop bridge launches only the bundled script by an argument list (no shell command construction). It is Windows-only, checks that the script exists, and does not accept a script path from the web UI. The UI asks for confirmation before launching it. The setup assistant is included in the PyInstaller bundle and therefore in the Inno Setup installer.
 
+
+
+## Biblioteca de blueprints de workflows
+
+La biblioteca **Explorar biblioteca de workflows** ofrece blueprints declarativos separados por imagen y vídeo. Cada ficha describe familia de modelo, nodos esperados, requisitos y notas de hardware. Son referencias para orientar la creación/importación de un workflow API desde ComfyUI; **no son grafos ejecutables**, no descargan modelos y no afirman compatibilidad certificada. El endpoint autenticado `GET /api/v1/media/workflow-catalog?kind=image|video` devuelve únicamente metadatos. La verificación real sigue siendo cargar el JSON API del usuario y ejecutar el análisis de compatibilidad, la comprobación local de dependencias y finalmente un render de prueba.
+
+En equipos AMD Radeon RX 7900 XTX, la ficha SDXL advierte comenzar con resoluciones moderadas y comprobar el backend AMD/ROCm instalado. La biblioteca no fija un checkpoint concreto ni recomienda descargar pesos sin revisar su procedencia y licencia.
