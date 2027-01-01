@@ -244,7 +244,7 @@ async function sendMessage(raw) {
     } else {
       response = await api("/api/v1/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, conversation_id: state.conversationId })
+        body: JSON.stringify({ message, conversation_id: state.conversationId, web_search: Boolean($("web-search-toggle")?.checked) })
       });
     }
     const data = await response.json();
@@ -261,7 +261,7 @@ async function sendMessage(raw) {
       $("document-chip").classList.add("hidden");
     } else {
       state.conversationId = data.conversation_id;
-      const reply = addMessage("assistant", data.message || "El modelo local devolvió una respuesta vacía.");
+      const reply = addMessage("assistant", data.message || "El modelo local devolvió una respuesta vacía.");\n      if (Array.isArray(data.web_sources) && data.web_sources.length) {\n        const sources = document.createElement("div");\n        sources.className = "web-sources";\n        const heading = document.createElement("b"); heading.textContent = "Fuentes consultadas"; sources.append(heading);\n        for (const source of data.web_sources) {\n          const link = document.createElement("a"); link.href = source.url; link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = source.title || source.url; sources.append(link);\n        }\n        reply.querySelector(".message-body").append(sources);\n      }
       if (data.performance && !data.error) {
         const stats = data.performance;
         const details = [];
