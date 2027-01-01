@@ -817,7 +817,7 @@ window.addEventListener("pywebviewready", () => {
       const inputs = node?.inputs && typeof node.inputs === "object" ? Object.keys(node.inputs) : [];
       return id + " · " + type + " → " + (inputs.length ? inputs.join(", ") : "sin entradas");
     });
-    $("media-node-catalog").textContent = lines.length ? lines.join("\\n") : "No se encontraron nodos.";
+    $("media-node-catalog").textContent = lines.length ? lines.join("\n") : "No se encontraron nodos.";
   }
   async function readSelectedWorkflow() {
     if (activeWorkflow) return activeWorkflow;
