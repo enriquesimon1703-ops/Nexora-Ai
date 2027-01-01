@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hmac
+import io
 import json
 import os
 import time
@@ -12,6 +13,8 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, quote, urlparse
+
+from PIL import Image
 
 from .documents import DocumentError, MAX_DOCUMENT_BYTES, extract_document_text
 from .agent import run_agent
@@ -617,6 +620,70 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if not self._authorized():
             return
         path = urlparse(self.path).path
+        vision_save_suffix = "/save"
+        vision_save_prefix = "/api/v1/vision/jobs/"
+        if path.startswith(vision_save_prefix) and path.endswith(vision_save_suffix):
+            job_id = path[len(vision_save_prefix):-len(vision_save_suffix)].strip("/")
+            if not job_id or "/" in job_id:
+                self._send(400, {"error": {"code": "INVALID_VISION_JOB_ID", "message": "ID de tarea no válido."}}, self._cors_headers)
+                return
+            try:
+                result = self.server.vision_jobs.take_result(job_id)
+            except VisionJobError:
+                self._send(404, {"error": {"code": "VISION_JOB_NOT_FOUND", "message": "No se encontró esa tarea."}}, self._cors_headers)
+                return
+            if result is None:
+                self._send(409, {"error": {"code": "VISION_RESULT_NOT_READY", "message": "La imagen todavía no está lista o ya fue guardada."}}, self._cors_headers)
+                return
+            raw = result.get("image_bytes")
+            mime_type = result.get("mime_type")
+            extensions = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
+            target = None
+            asset = None
+            try:
+                if not isinstance(raw, bytes) or not 1 <= len(raw) <= 25 * 1024 * 1024 or mime_type not in extensions:
+                    raise ValueError("El resultado de imagen no supera la validación de formato o tamaño.")
+                with Image.open(io.BytesIO(raw)) as image:
+                    detected = Image.MIME.get(image.format)
+                    image.verify()
+                if detected != mime_type:
+                    raise ValueError("El contenido de la imagen no coincide con su formato declarado.")
+                asset_id = str(uuid.uuid4())
+                filename = asset_id + extensions[mime_type]
+                root = (self.server.store.db_path.parent / "media_library").resolve()
+                folder = (root / "image").resolve()
+                if folder.parent != root:
+                    raise OSError("Ruta de biblioteca no válida.")
+                folder.mkdir(parents=True, exist_ok=True)
+                target = folder / filename
+                if target.is_symlink() or target.resolve().parent != folder:
+                    raise OSError("Ruta de archivo no válida.")
+                temporary = folder / (asset_id + ".tmp")
+                with temporary.open("xb") as stream:
+                    stream.write(raw)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, target)
+                snapshot = self.server.vision_jobs.snapshot()
+                prompt = snapshot.get("prompt", "Imagen creada con NEXORA")
+                asset = self.server.store.save_media_asset(
+                    asset_id, job_id, "image", prompt, filename, mime_type, len(raw)
+                )
+                self.server.vision_jobs.clear(job_id)
+            except Exception:
+                if target is not None:
+                    try:
+                        target.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                try:
+                    self.server.vision_jobs.restore_result(job_id, result)
+                except VisionJobError:
+                    pass
+                self._send(500, {"error": {"code": "VISION_RESULT_SAVE_FAILED", "message": "No se pudo guardar la imagen. El resultado permanece disponible para volver a intentarlo."}}, self._cors_headers)
+                return
+            self._send(201, {"asset": asset, "saved": True}, self._cors_headers)
+            return
         if path == "/api/v1/vision/jobs":
             payload = self._read_json(max_bytes=8192)
             if payload is None:
