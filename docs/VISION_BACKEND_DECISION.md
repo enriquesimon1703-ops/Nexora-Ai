@@ -74,7 +74,9 @@ The `src/nexora_core/vision_jobs.py` module provides a thread-safe coordinator w
 ## Current status
 
 - Backend candidate selected for investigation: stable-diffusion.cpp + Vulkan.
-- NEXORA Vision runtime diagnostics now include platform/architecture, managed-folder readiness, available disk space, model count, and a concrete next setup step. This inspection is read-only and does not execute discovered binaries.
+- NEXORA Vision runtime diagnostics now include platform/architecture, managed-folder readiness, available disk space, model count, a concrete next setup step, and the executable's relative path when found. The inventory and installer helpers do not execute discovered binaries.
+- `src/nexora_core/vision_installer.py` provides offline ZIP verification and safe extraction primitives: SHA-256 must match a supplied pinned digest; archive entries are bounded, path traversal and symbolic links are rejected, exactly one `sd-cli.exe` is required, and an existing runtime is never overwritten. The helper does not fetch release assets and is not yet exposed as a one-click UI install because the exact official Windows Vulkan asset, digest, and redistribution terms remain unverified.
+- The runtime inventory and generation adapter accept the nested `bin/Release/sd-cli.exe` layout commonly used by Windows build archives while keeping execution gated pending hardware validation.
 - The upstream releases page currently shows `master-1352-400a530` as the latest visible release in this review (27 December 2026; its source commit is shown as GitHub-verified). This is a candidate reference, **not** an approved NEXORA binary package.
 - The exact Windows x64 Vulkan asset, archive contents, checksum, and redistribution terms have not yet been independently verified. NEXORA must not guess an asset URL, download a moving `latest` binary, or install an unverified executable.
 - No stable-diffusion.cpp binary is bundled or launched by NEXORA yet. No image weights are bundled or downloaded by NEXORA.
