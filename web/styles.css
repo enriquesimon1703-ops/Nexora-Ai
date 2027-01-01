@@ -157,3 +157,7 @@
 @media(max-width:420px){.media-library-collection-create{grid-template-columns:1fr}}
 
 .media-image-editor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px;border:1px solid #35415a;border-radius:8px;background:#0c1422}.media-image-editor input,.media-image-editor select{min-width:0;width:100%;border:1px solid #30374b;border-radius:7px;padding:7px;background:#0c111c;color:#e9edfa;font:inherit;font-size:10px}.media-image-editor button{grid-column:1/-1}
+
+
+/* Explain the current local-only pairing boundary in the connection panel. */
+.connection-note{margin:8px 0 12px;padding:10px 11px;border:1px solid #66502e;border-radius:8px;background:#211b12;color:#e4c99a;font-size:11px;line-height:1.55}
