@@ -80,6 +80,15 @@ class ConversationStore:
                 PRIMARY KEY(asset_id, collection_id)
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_media_asset_collections_collection ON media_asset_collections(collection_id, asset_id)")
+            db.execute("""CREATE TABLE IF NOT EXISTS paired_devices (
+                id TEXT PRIMARY KEY, label TEXT NOT NULL,
+                key_fingerprint TEXT NOT NULL UNIQUE,
+                permissions TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN ('active','revoked')),
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                revoked_at TEXT
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_paired_devices_status ON paired_devices(status, updated_at DESC)")
 
 
     def _connect(self) -> sqlite3.Connection:
@@ -550,3 +559,101 @@ class ConversationStore:
         with self._connect() as db:
             cursor = db.execute("DELETE FROM media_assets WHERE id=?", (asset_id,))
         return cursor.rowcount > 0
+
+
+    # Local registry groundwork only. No network pairing or cryptographic handshake
+    # is implemented here; callers must verify device identity before registration.
+    DEVICE_PERMISSIONS = frozenset({"chat:read_write"})
+
+    @staticmethod
+    def _validate_device_id(device_id: str) -> str:
+        try:
+            return str(uuid.UUID(device_id))
+        except (ValueError, TypeError, AttributeError):
+            raise ValueError("Identificador de dispositivo no válido.") from None
+
+    def register_paired_device(self, device_id: str, label: str,
+                               key_fingerprint: str,
+                               permissions: list[str] | None = None) -> dict:
+        """Register a device only after an external, reviewed handshake has verified it."""
+        clean_id = self._validate_device_id(device_id)
+        if not isinstance(label, str) or not label.strip() or len(label.strip()) > 80:
+            raise ValueError("El nombre del dispositivo debe contener entre 1 y 80 caracteres.")
+        if (not isinstance(key_fingerprint, str) or len(key_fingerprint) != 64
+                or any(char not in "0123456789abcdef" for char in key_fingerprint.lower())):
+            raise ValueError("La huella de clave debe ser SHA-256 hexadecimal.")
+        requested = ["chat:read_write"] if permissions is None else permissions
+        if (not isinstance(requested, list) or len(requested) > 1
+                or any(item not in self.DEVICE_PERMISSIONS for item in requested)
+                or len(set(requested)) != len(requested)):
+            raise ValueError("Permisos de dispositivo no válidos.")
+        now = self._now()
+        clean_label = label.strip()
+        encoded_permissions = json.dumps(sorted(requested))
+        with self._connect() as db:
+            try:
+                db.execute(
+                    """INSERT INTO paired_devices
+                       (id,label,key_fingerprint,permissions,status,created_at,updated_at,revoked_at)
+                       VALUES(?,?,?,?, 'active',?,?,NULL)""",
+                    (clean_id, clean_label, key_fingerprint.lower(),
+                     encoded_permissions, now, now),
+                )
+            except sqlite3.IntegrityError:
+                raise ValueError("El dispositivo o la huella de clave ya están registrados.") from None
+        return {"id": clean_id, "label": clean_label,
+                "key_fingerprint": key_fingerprint.lower(),
+                "permissions": sorted(requested), "status": "active",
+                "created_at": now, "updated_at": now, "revoked_at": None}
+
+    def list_paired_devices(self, include_revoked: bool = True) -> list[dict]:
+        with self._connect() as db:
+            if include_revoked:
+                rows = db.execute(
+                    "SELECT * FROM paired_devices ORDER BY created_at DESC, id"
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    "SELECT * FROM paired_devices WHERE status='active' ORDER BY created_at DESC, id"
+                ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            try:
+                item["permissions"] = json.loads(item["permissions"])
+            except (TypeError, json.JSONDecodeError):
+                item["permissions"] = []
+            result.append(item)
+        return result
+
+    def revoke_paired_device(self, device_id: str) -> bool:
+        clean_id = self._validate_device_id(device_id)
+        now = self._now()
+        with self._connect() as db:
+            cursor = db.execute(
+                """UPDATE paired_devices SET status='revoked', updated_at=?, revoked_at=?
+                   WHERE id=? AND status='active'""",
+                (now, now, clean_id),
+            )
+        return cursor.rowcount == 1
+
+    def paired_device_allows(self, device_id: str, permission: str) -> bool:
+        """Fail closed: only active devices with an explicitly stored permission pass."""
+        try:
+            clean_id = self._validate_device_id(device_id)
+        except ValueError:
+            return False
+        if permission not in self.DEVICE_PERMISSIONS:
+            return False
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT permissions FROM paired_devices WHERE id=? AND status='active'",
+                (clean_id,),
+            ).fetchone()
+        if not row:
+            return False
+        try:
+            permissions = json.loads(row["permissions"])
+        except (TypeError, json.JSONDecodeError):
+            return False
+        return isinstance(permissions, list) and permission in permissions
