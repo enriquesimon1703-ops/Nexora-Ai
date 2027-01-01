@@ -373,7 +373,13 @@ def _stop_server(server, thread: threading.Thread | None) -> None:
             server.shutdown()
             thread.join(timeout=5)
     finally:
-        server.server_close()
+        try:
+            server.server_close()
+        finally:
+            provider = getattr(server, "model_provider", None)
+            close_model = getattr(provider, "close", None)
+            if callable(close_model):
+                close_model()
 
 
 def _stop_local_servers(core, core_thread, web_server=None, web_thread=None) -> None:
