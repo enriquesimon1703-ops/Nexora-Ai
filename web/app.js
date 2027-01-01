@@ -442,6 +442,34 @@ function renderVisionRuntime(runtime, generationAvailable, note) {
   set("vision-generation", generationAvailable ? "Disponible" : "No disponible");
   set("vision-note", note || runtime?.error || "La detección del dispositivo no demuestra que un modelo de imagen pueda cargarse o generar.");
 }
+function renderVisionBackend(info) {
+  const set = (id, value) => { const node = $(id); if (node) node.textContent = value; };
+  const states = {
+    backend_missing: "No instalado",
+    model_missing: "Falta el modelo",
+    requires_hardware_test: "Detectado · falta prueba real"
+  };
+  set("vision-engine-name", info?.backend || "stable-diffusion.cpp");
+  set("vision-engine-status", states[info?.status] || "Estado desconocido");
+  set("vision-model-count", String(info?.model_count || 0));
+  set("vision-engine-generation", info?.generation_available ? "Disponible" : "No disponible");
+  set("vision-engine-note", info?.note || "No se pudo validar el motor.");
+  const list = $("vision-model-list");
+  list.replaceChildren();
+  if (!info?.models?.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-memory";
+    empty.textContent = "No hay modelos reconocidos en la biblioteca Vision local.";
+    list.append(empty);
+    return;
+  }
+  for (const model of info.models) {
+    const item = document.createElement("p");
+    item.className = "library-item";
+    item.textContent = (model.name || "Modelo sin nombre") + " · " + formatVisionBytes(model.size_bytes);
+    list.append(item);
+  }
+}
 async function refreshVisionRuntime() {
   const button = $("vision-refresh");
   if (!state.token) {
@@ -452,13 +480,20 @@ async function refreshVisionRuntime() {
   }
   button.disabled = true;
   button.textContent = "Comprobando…";
-  $("vision-message").textContent = "Consultando el runtime local…";
+  $("vision-message").textContent = "Consultando runtime y biblioteca local…";
   try {
-    const response = await api("/api/v1/vision/runtime", { cache: "no-store" });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error?.message || "No se pudo consultar Vision.");
-    renderVisionRuntime(payload.runtime, payload.generation_available, payload.note);
-    $("vision-message").textContent = "Diagnóstico actualizado. No se han descargado ni iniciado modelos.";
+    const [runtimeResponse, backendResponse] = await Promise.all([
+      api("/api/v1/vision/runtime", { cache: "no-store" }),
+      api("/api/v1/vision/backend", { cache: "no-store" })
+    ]);
+    const [runtimePayload, backendPayload] = await Promise.all([
+      runtimeResponse.json(), backendResponse.json()
+    ]);
+    if (!runtimeResponse.ok) throw new Error(runtimePayload.error?.message || "No se pudo consultar Vision.");
+    if (!backendResponse.ok) throw new Error(backendPayload.error?.message || "No se pudo consultar el motor administrado.");
+    renderVisionRuntime(runtimePayload.runtime, runtimePayload.generation_available, runtimePayload.note);
+    renderVisionBackend(backendPayload.backend);
+    $("vision-message").textContent = "Diagnóstico actualizado. No se han ejecutado motores ni descargado modelos.";
   } catch (error) {
     $("vision-status").textContent = "No disponible";
     $("vision-note").textContent = error.message || "No se pudo consultar el runtime.";
