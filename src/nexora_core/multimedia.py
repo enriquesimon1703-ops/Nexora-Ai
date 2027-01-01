@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import secrets
 import urllib.error
 import urllib.request
 from typing import Any
@@ -501,6 +502,8 @@ def apply_media_preset(workflow: dict[str, Any], settings: dict[str, Any],
         occupied.add(destination)
         current = inputs[input_name]
         value = settings[setting]
+        if setting == "seed" and value == -1:
+            value = secrets.randbelow(2**64)
         if setting == "sampler" or setting == "aspect_ratio":
             if not isinstance(current, str):
                 raise MediaEngineError(f"La entrada {node_id}.{input_name} no es texto.")
