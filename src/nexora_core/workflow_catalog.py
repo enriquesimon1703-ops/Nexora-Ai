@@ -1,7 +1,7 @@
-"""Curated, non-executable media workflow blueprints.
+"""Curated media workflow blueprints and a standard-node starter graph.
 
-These entries describe workflow families only. They deliberately do not ship
-ComfyUI API graphs or claim model/node compatibility without a local preflight.
+The starter graph is generated only for a checkpoint verified in the local
+ComfyUI catalog; runtime compatibility still requires a real local test.
 """
 from __future__ import annotations
 
