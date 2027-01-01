@@ -54,6 +54,17 @@ class VisionInstallerTests(unittest.TestCase):
             with self.assertRaises(VisionInstallError):
                 verify_runtime_archive(archive, digest)
 
+    def test_rejects_windows_drive_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            archive = root / "runtime.zip"
+            digest = self._archive(archive, {
+                "sd-cli.exe": b"binary",
+                "C:/Windows/System32/evil.dll": b"not allowed",
+            })
+            with self.assertRaises(VisionInstallError):
+                verify_runtime_archive(archive, digest)
+
     def test_does_not_overwrite_existing_runtime(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
