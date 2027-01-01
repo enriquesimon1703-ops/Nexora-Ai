@@ -935,6 +935,48 @@ window.addEventListener("pywebviewready", () => {
           previewButton.disabled = false;
         }
       });
+      if (asset.kind === "image") {
+        const editor = document.createElement("div");
+        editor.className = "media-image-editor";
+        const widthInput = document.createElement("input");
+        widthInput.type = "number"; widthInput.min = "64"; widthInput.max = "4096";
+        widthInput.placeholder = "Ancho máx. (px)"; widthInput.setAttribute("aria-label", "Ancho máximo de salida");
+        const heightInput = document.createElement("input");
+        heightInput.type = "number"; heightInput.min = "64"; heightInput.max = "4096";
+        heightInput.placeholder = "Alto máx. (px)"; heightInput.setAttribute("aria-label", "Alto máximo de salida");
+        const rotation = document.createElement("select");
+        rotation.setAttribute("aria-label", "Rotación");
+        for (const [value, label] of [["0","Sin giro"],["90","Girar 90°"],["180","Girar 180°"],["270","Girar 270°"]]) rotation.add(new Option(label, value));
+        const format = document.createElement("select");
+        format.setAttribute("aria-label", "Formato de salida");
+        for (const value of ["png","jpeg","webp"]) format.add(new Option(value.toUpperCase(), value));
+        const edit = document.createElement("button");
+        edit.type = "button"; edit.className = "secondary"; edit.textContent = "Crear copia editada";
+        edit.addEventListener("click", async () => {
+          const width = widthInput.value ? Number(widthInput.value) : null;
+          const height = heightInput.value ? Number(heightInput.value) : null;
+          if ((width !== null && (!Number.isInteger(width) || width < 64 || width > 4096)) ||
+              (height !== null && (!Number.isInteger(height) || height < 64 || height > 4096))) {
+            setMessage("Las dimensiones deben estar entre 64 y 4096 píxeles."); return;
+          }
+          edit.disabled = true;
+          try {
+            const response = await api("/api/v1/media/library/" + encodeURIComponent(asset.id) + "/edit", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ width, height, rotation: Number(rotation.value), format: format.value, quality: 90 })
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error?.message || "No se pudo editar la imagen.");
+            setMessage("Copia editada guardada. La imagen original se conservó.");
+            await loadMediaLibrary();
+          } catch (error) {
+            setMessage(error.message || "No se pudo editar la imagen.");
+            edit.disabled = false;
+          }
+        });
+        editor.append(widthInput, heightInput, rotation, format, edit);
+        card.append(editor);
+      }
       const favorite = document.createElement("button");
       favorite.type = "button";
       favorite.className = "secondary";
