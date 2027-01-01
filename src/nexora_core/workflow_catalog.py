@@ -54,7 +54,7 @@ def list_workflow_blueprints(kind: str | None = None) -> list[dict]:
 def build_starter_image_workflow(checkpoint: str) -> dict:
     """Build a standard-node ComfyUI API graph for a confirmed local checkpoint."""
     if (not isinstance(checkpoint, str) or not checkpoint.strip() or len(checkpoint) > 240
-            or checkpoint in {".", ".."} or "/" in checkpoint or "\\\\" in checkpoint
+            or checkpoint in {".", ".."} or "/" in checkpoint or chr(92) in checkpoint
             or any(ord(char) < 32 for char in checkpoint)):
         raise ValueError("Selecciona un nombre de checkpoint válido, sin rutas.")
     return {
