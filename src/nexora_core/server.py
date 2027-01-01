@@ -55,12 +55,20 @@ def _media_asset_path(store: ConversationStore, asset: dict) -> Path:
         uuid.UUID(asset["id"])
     except (ValueError, TypeError, KeyError):
         raise ValueError("Identificador de archivo no válido.") from None
+    extensions = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",
+                  "image/gif": ".gif", "video/mp4": ".mp4", "video/webm": ".webm"}
     filename = asset.get("filename")
-    if not isinstance(filename, str) or filename != asset["id"] + Path(filename).suffix:
+    expected = extensions.get(asset.get("mime_type"))
+    if (asset.get("kind") not in ("image", "video") or not expected
+            or filename != asset["id"] + expected
+            or (asset["kind"] == "image") != asset["mime_type"].startswith("image/")):
         raise ValueError("Nombre de archivo de biblioteca no válido.")
     root = (store.db_path.parent / "media_library").resolve()
     folder = (root / asset["kind"]).resolve()
-    target = (folder / filename).resolve()
+    candidate = folder / filename
+    if candidate.is_symlink():
+        raise ValueError("No se permiten enlaces simbólicos en la biblioteca.")
+    target = candidate.resolve()
     if folder.parent != root or target.parent != folder:
         raise ValueError("Ruta de archivo de biblioteca no válida.")
     return target
