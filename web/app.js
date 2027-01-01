@@ -1636,6 +1636,7 @@ window.addEventListener("pywebviewready", () => {
       if (!response.ok) throw new Error(data.error?.message || "No se pudo enviar la tarea.");
       const jobId = data.job.job_id;
       setMessage("Tarea enviada a ComfyUI. ID: " + jobId + ". Consultando resultado…");
+      await loadMediaHistory();
       const started = Date.now();
       $("media-results").replaceChildren();
       const poll = async () => {
@@ -1705,6 +1706,7 @@ window.addEventListener("pywebviewready", () => {
       setMessage(error.message || "No se pudo procesar el workflow.");
       button.disabled = false;
     }
+  });
   $("media-history-refresh").addEventListener("click", async () => {
     const refresh = $("media-history-refresh");
     refresh.disabled = true;
@@ -1714,6 +1716,5 @@ window.addEventListener("pywebviewready", () => {
   });
   loadMediaHistory().catch(() => {
     if (historyHost) historyHost.textContent = "Conecta NEXORA Core para consultar el historial local.";
-  });
   });
 })();
