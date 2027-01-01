@@ -290,6 +290,23 @@ class CoreApiTests(unittest.TestCase):
         self.assertFalse(payload["generation_available"])
         self.assertIn("no demuestra", payload["note"])
 
+    def test_vision_backend_inventory_endpoint_requires_authentication(self):
+        status, body = self.request("GET", "/api/v1/vision/backend")
+        self.assertEqual(status, 401)
+        self.assertEqual(json.loads(body)["error"]["code"], "UNAUTHORIZED")
+
+    def test_vision_backend_inventory_endpoint_never_claims_generation(self):
+        inventory = {"status": "backend_missing", "backend_installed": False,
+                     "model_count": 0, "generation_available": False}
+        with patch("nexora_core.server.vision_backend.inspect_backend", return_value=inventory):
+            status, body = self.request(
+                "GET", "/api/v1/vision/backend", headers=self.auth_headers()
+            )
+        self.assertEqual(status, 200)
+        payload = json.loads(body)
+        self.assertEqual(payload["backend"], inventory)
+        self.assertFalse(payload["generation_available"])
+
     def test_chat_requires_authentication(self):
         status, _ = self.request("POST", "/api/v1/chat",
             body=json.dumps({"message": "hello"}),
