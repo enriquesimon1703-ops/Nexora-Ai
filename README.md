@@ -47,6 +47,10 @@ NEXORA opens its desktop window and creates a random private token for the local
 
 To run only the core service for browser development, create a private token of at least 32 characters and configure `NEXORA_LOCAL_TOKEN`, `NEXORA_ALLOWED_ORIGIN`, and optionally `NEXORA_MODEL_PATH`. See [Local Core API](docs/LOCAL_CORE_API.md).
 
+## iPhone pairing status
+
+The static web interface can be hosted independently, but secure iPhone-to-Windows pairing is not implemented yet. NEXORA Core remains loopback-only; do not expose its API to a network. See [the pairing architecture](docs/DEVICE_PAIRING.md) for the planned design and security requirements.
+
 ## Local model guide
 
 See [Local Model Compatibility Guide](docs/LOCAL_MODEL_GUIDE.md) for GGUF selection, approximate memory requirements, setup, troubleshooting, and GPU configuration. GPU offload is opt-in through `NEXORA_GPU_LAYERS` (default `0`); actual acceleration requires a matching GPU-enabled llama.cpp runtime.
