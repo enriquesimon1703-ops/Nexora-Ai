@@ -5,6 +5,8 @@ This module never downloads, launches, or executes the backend or model files.
 from __future__ import annotations
 
 import os
+import platform
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -88,12 +90,35 @@ def inspect_backend(data_dir: Path | None = None) -> dict[str, Any]:
                 break
 
     models = _model_inventory(models_dir)
+    system = platform.system()
+    machine = platform.machine().lower()
+    supported_platform = system == "Windows" and machine in {"amd64", "x86_64"}
+    disk_root = root if root.exists() else root.parent
+    try:
+        free_disk_bytes = int(shutil.disk_usage(disk_root).free)
+    except OSError:
+        free_disk_bytes = None
+    if executable is None:
+        next_step = "Instalar el runtime Windows x64 Vulkan verificado en vision/runtime."
+    elif not models:
+        next_step = "Añadir un modelo de imagen compatible y con licencia revisada a vision/models."
+    elif not supported_platform:
+        next_step = "La validación del motor requiere Windows x64; esta plataforma no está aprobada."
+    else:
+        next_step = "Comprobar versión del runtime, dispositivo Vulkan y generar una imagen de prueba."
     return {
         "backend": "stable-diffusion.cpp",
         "backend_installed": executable is not None,
         "backend_executable": executable.name if executable else None,
         "models_directory": "vision/models",
         "runtime_directory": "vision/runtime",
+        "platform": system,
+        "architecture": platform.machine(),
+        "platform_supported": supported_platform,
+        "runtime_directory_ready": runtime_dir.is_dir() and not runtime_dir.is_symlink(),
+        "models_directory_ready": models_dir.is_dir() and not models_dir.is_symlink(),
+        "free_disk_bytes": free_disk_bytes,
+        "next_step": next_step,
         "models": models,
         "model_count": len(models),
         "generation_available": False,
