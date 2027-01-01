@@ -15,8 +15,9 @@ class MultimediaBridgeTests(unittest.TestCase):
 
     def test_remote_comfyui_url_is_rejected(self):
         with patch.dict(os.environ, {"NEXORA_COMFYUI_URL": "https://example.com"}):
-            with self.assertRaises(multimedia.MediaEngineError):
-                multimedia.engine_status()
+            result = multimedia.engine_status()
+        self.assertFalse(result["available"])
+        self.assertIn("localhost", result["error"])
 
     def test_prompt_placeholder_is_replaced_recursively(self):
         source = {"1": {"inputs": {"text": "{{PROMPT}}"}}}
