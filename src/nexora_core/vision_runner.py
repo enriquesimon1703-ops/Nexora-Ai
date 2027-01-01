@@ -94,6 +94,7 @@ def build_generation_command(
     height: int = 512,
     steps: int = 20,
     seed: int = 42,
+    capabilities: dict[str, Any] | None = None,
 ) -> list[str]:
     """Build a fixed-allowlist CLI invocation; caller validates managed paths."""
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT_CHARS:
@@ -148,6 +149,7 @@ def generate_image(
     seed: int = 42,
     data_dir: Path | None = None,
     cancel_event: Any = None,
+    capabilities: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run one bounded local generation and return validated image bytes + metadata."""
     root = (data_dir or default_data_dir()).resolve()
@@ -199,7 +201,7 @@ def generate_image(
     command = build_generation_command(
         executable, model_path, output, prompt,
         negative_prompt=negative_prompt, width=width, height=height,
-        steps=steps, seed=seed,
+        steps=steps, seed=seed, capabilities=capabilities,
     )
     try:
         process = subprocess.Popen(
