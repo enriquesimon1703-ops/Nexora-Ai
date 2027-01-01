@@ -201,3 +201,14 @@
 /* NEXORA Vision generation controls remain gated pending hardware validation. */
 #vision-prompt,#vision-model-select{width:100%;margin:6px 0 10px;border:1px solid #30374b;border-radius:8px;padding:9px;background:#0c111c;color:#e9edfa;font:inherit;font-size:11px}
 #vision-job-status{font-size:11px;line-height:1.5;color:var(--muted);margin:10px 0 0}
+
+
+/* Visor modal de la biblioteca multimedia local */
+.media-preview-dialog{width:min(1100px,calc(100vw - 32px));max-width:1100px;max-height:calc(100vh - 32px);padding:14px;border:1px solid #46516c;border-radius:14px;background:#0b1220;color:#e9edfa;box-shadow:0 24px 90px #000b}
+.media-preview-dialog::backdrop{background:#02050bd9;backdrop-filter:blur(5px)}
+.media-preview-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.media-preview-title{min-width:0;overflow-wrap:anywhere;color:#dce3f5;font-size:12px}
+.media-preview-header button{width:auto;flex:0 0 auto}
+.media-preview-body{display:grid;justify-items:center;gap:12px;max-height:calc(100vh - 110px);overflow:auto}
+.media-preview-body img,.media-preview-body video{display:block;max-width:100%;max-height:calc(100vh - 170px);object-fit:contain;border-radius:8px;background:#05080f}
+.media-preview-download{color:#c9c5ff;font-size:12px;text-decoration:underline}
