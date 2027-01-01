@@ -68,7 +68,7 @@ def probe_runtime(data_dir: Path) -> dict[str, Any]:
     env.pop("HF_TOKEN", None)
     try:
         completed = subprocess.run(
-            [str(executable), "--help"],
+            [str(executable), "-h"],
             cwd=str(executable.parent),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -90,12 +90,23 @@ def probe_runtime(data_dir: Path) -> dict[str, Any]:
     if completed.returncode != 0 or not output.strip():
         raise VisionProbeError("El ejecutable no pudo mostrar su ayuda. Revisa sus DLL y dependencias.")
     lowered = output.casefold()
+    documented_flags = {
+        "model": "-m" in lowered,
+        "prompt": "-p" in lowered,
+        "width": "-w" in lowered,
+        "height": "-h" in lowered,
+        "seed": "--seed" in lowered,
+        "steps": "--steps" in lowered,
+        "negative_prompt": "-n" in lowered or "--negative-prompt" in lowered,
+        "output_file": "-o" in lowered or "--output" in lowered,
+    }
     return {
         "ok": True,
         "executable": executable.relative_to(data_root / "vision" / "runtime").as_posix(),
         "exit_code": completed.returncode,
         "help_detected": True,
         "dgl_mode_detected": "-m dgl" in lowered or "--script" in lowered,
+        "documented_flags": documented_flags,
         "vulkan_confirmed": False,
         "generation_enabled": False,
         "message": "El CLI respondió a --help. Esto no confirma Vulkan ni una generación real.",
