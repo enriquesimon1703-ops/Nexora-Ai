@@ -129,7 +129,7 @@ class _TextParser(HTMLParser):
         if self.in_title:
             self.title.append(data)
         if not self.skip_depth:
-            self.parts.append("\n")
+            self.parts.append(data)
 
 
 def search_web(query: str, limit: int = 5) -> list[dict[str, str]]:
