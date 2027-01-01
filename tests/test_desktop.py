@@ -53,6 +53,18 @@ class DesktopBridgeTests(unittest.TestCase):
         )
         return patch.dict("sys.modules", {"webview": module})
 
+    def test_media_setup_script_checks_local_api_without_installing_software(self):
+        script = Path(__file__).resolve().parents[1] / "scripts" / "setup-media-windows.ps1"
+        content = script.read_text(encoding="utf-8")
+        self.assertIn('"/system_stats"', content)
+        self.assertIn('"/models/checkpoints"', content)
+        self.assertIn('"/models/loras"', content)
+        self.assertIn('"/models/vae"', content)
+        self.assertIn('"/models/diffusion_models"', content)
+        self.assertIn("127.0.0.1:8188", content)
+        self.assertNotRegex(content, r"(?i)Invoke-WebRequest|Remove-Item|Expand-Archive|Start-BitsTransfer")
+        self.assertNotRegex(content, r"(?i)Invoke-RestMethod[^\\r\\n]*-Method\\s+(Post|Put|Delete)")
+
     def test_media_setup_launcher_requires_windows_and_bundled_script(self):
         with patch("nexora_core.desktop.sys.platform", "linux"):
             result = self.bridge.launch_media_setup()
