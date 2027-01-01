@@ -24,6 +24,7 @@ from .model import configure_provider, load_model_from_env
 from .storage import ConversationStore
 from .vision_jobs import VisionJobManager, VisionJobError
 from .vision_setup import inspect_setup, prepare_setup, VisionSetupError
+from .vision_probe import probe_runtime, VisionProbeError
 
 MAX_BODY_BYTES = 64 * 1024
 MAX_DOCUMENT_REQUEST_BYTES = 7 * 1024 * 1024
@@ -636,6 +637,20 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if not self._authorized():
             return
         path = urlparse(self.path).path
+        if path == "/api/v1/vision/backend/probe":
+            payload = self._read_json(max_bytes=1024)
+            if payload is None:
+                return
+            if payload:
+                self._send(400, {"error": {"code": "INVALID_VISION_PROBE_OPTIONS", "message": "La prueba no acepta opciones externas."}}, self._cors_headers)
+                return
+            try:
+                result = probe_runtime(self.server.store.db_path.parent)
+            except VisionProbeError as exc:
+                self._send(400, {"error": {"code": "VISION_PROBE_FAILED", "message": str(exc)}}, self._cors_headers)
+                return
+            self._send(200, {"probe": result}, self._cors_headers)
+            return
         if path == "/api/v1/vision/setup/prepare":
             payload = self._read_json(max_bytes=1024)
             if payload is None:
