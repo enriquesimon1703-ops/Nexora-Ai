@@ -620,9 +620,13 @@ async function probeVisionRuntime() {
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error?.message || "No se pudo comprobar el motor.");
     const probe = payload.probe;
+    const flags = probe.documented_flags || {};
+    const readyFlags = ["model", "prompt", "width", "height"].every((key) => flags[key]);
     $("vision-probe-message").textContent =
-      "Respuesta correcta. DGL: " + (probe.dgl_mode_detected ? "detectado" : "no detectado") +
-      ". Vulkan: no confirmado. Generación: desactivada hasta la prueba real.";
+      "CLI responde. Parámetros básicos: " + (readyFlags ? "detectados" : "incompletos") +
+      ". Semilla: " + (flags.seed ? "sí" : "no") +
+      ". DGL: " + (probe.dgl_mode_detected ? "detectado" : "no detectado") +
+      ". Vulkan: no confirmado. Generación: desactivada hasta validar todas las opciones y una imagen real.";
   } catch (error) {
     $("vision-probe-message").textContent = error.message || "Falló la comprobación del motor.";
   } finally {
