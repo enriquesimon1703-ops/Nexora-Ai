@@ -863,15 +863,7 @@ window.addEventListener("pywebviewready", () => {
         const encoded = JSON.stringify(current);
         if ([...select.options].some(option => option.value === encoded)) select.value = encoded;
       }
-      select.addEventListener("change", () => {
-        const mapping = {};
-        for (const control of host.querySelectorAll("select[data-mapping-field]")) {
-          if (!control.value) continue;
-          mapping[control.dataset.mappingField] = JSON.parse(control.value);
-        }
-        $("media-node-mapping").value = JSON.stringify(mapping, null, 2);
-        $("media-mapping-count").textContent = Object.keys(mapping).length + " vinculados";
-      });
+      select.addEventListener("change", syncVisualMapping);
       row.append(caption, select);
       if (select.options.length === 1) {
         select.disabled = true;
@@ -883,6 +875,82 @@ window.addEventListener("pywebviewready", () => {
     }
     const count = Object.keys(preferredMapping || {}).length;
     $("media-mapping-count").textContent = count + " vinculados";
+    renderMappingPreview(workflow);
+  }
+  function inspectNodeMapping(workflow, mapping) {
+    const errors = [];
+    const rows = [];
+    const targets = new Map();
+    const allowed = new Map(mappingFields.map(([key, , type]) => [key, type]));
+    for (const [field, target] of Object.entries(mapping || {})) {
+      if (!allowed.has(field)) { errors.push("Parámetro no admitido: " + field); continue; }
+      if (!target || typeof target !== "object" || Array.isArray(target) ||
+          typeof target.node_id !== "string" || typeof target.input !== "string") {
+        errors.push(field + ": destino incompleto."); continue;
+      }
+      const node = workflow?.[target.node_id];
+      if (!node || !node.inputs || !Object.prototype.hasOwnProperty.call(node.inputs, target.input)) {
+        errors.push(field + ": no existe el nodo " + target.node_id + " o la entrada " + target.input + ".");
+        continue;
+      }
+      const expected = allowed.get(field);
+      const value = node.inputs[target.input];
+      const compatible = expected === "number"
+        ? typeof value === "number" && Number.isFinite(value)
+        : typeof value === "string";
+      if (!compatible) {
+        errors.push(field + ": el tipo actual de " + target.node_id + "." + target.input + " no es compatible.");
+        continue;
+      }
+      const key = target.node_id + "::" + target.input;
+      if (targets.has(key)) errors.push(field + " y " + targets.get(key) + " apuntan a la misma entrada (" + target.node_id + "." + target.input + ").");
+      else targets.set(key, field);
+      rows.push({field,target,node});
+    }
+    return {errors,rows};
+  }
+  function renderMappingPreview(workflow = activeWorkflow) {
+    const host = $("media-mapping-preview");
+    if (!host) return;
+    host.replaceChildren();
+    if (!workflow) { host.textContent = "La revisión aparecerá cuando cargues un workflow."; return; }
+    let mapping;
+    try { mapping = currentNodeMapping(); }
+    catch { host.textContent = "JSON inválido: corrige el mapa avanzado."; host.dataset.invalid = "true"; return; }
+    const result = inspectNodeMapping(workflow, mapping);
+    host.dataset.invalid = result.errors.length ? "true" : "false";
+    if (result.errors.length) {
+      const title = document.createElement("strong");
+      title.textContent = "Hay " + result.errors.length + " problema(s)";
+      host.append(title);
+      for (const error of result.errors) {
+        const item = document.createElement("p");
+        item.className = "mapping-error";
+        item.textContent = "• " + error;
+        host.append(item);
+      }
+    } else {
+      const title = document.createElement("strong");
+      title.textContent = result.rows.length ? "Vinculaciones válidas" : "Sin vinculaciones";
+      host.append(title);
+      for (const row of result.rows) {
+        const item = document.createElement("p");
+        item.className = "mapping-preview-row";
+        item.textContent = row.field + " → " + row.target.node_id + " · " + (row.node.class_type || "Nodo") + " / " + row.target.input;
+        host.append(item);
+      }
+    }
+  }
+  function syncVisualMapping() {
+    const host = $("media-mapping-controls");
+    const mapping = {};
+    for (const control of host.querySelectorAll("select[data-mapping-field]")) {
+      if (!control.value) continue;
+      mapping[control.dataset.mappingField] = JSON.parse(control.value);
+    }
+    $("media-node-mapping").value = JSON.stringify(mapping, null, 2);
+    $("media-mapping-count").textContent = Object.keys(mapping).length + " vinculados";
+    renderMappingPreview();
   }
   function renderNodeCatalog(workflow) {
     const lines = Object.entries(workflow || {}).map(([id, node]) => {
@@ -986,6 +1054,7 @@ window.addEventListener("pywebviewready", () => {
     $("media-node-mapping").value = JSON.stringify(settings.node_mapping ?? {}, null, 2);
     if (activeWorkflow) renderMappingEditor(activeWorkflow, settings.node_mapping ?? {});
   }
+  $("media-node-mapping").addEventListener("input", renderMappingPreview);
   $("media-node-mapping").addEventListener("change", () => {
     if (activeWorkflow) renderMappingEditor(activeWorkflow, currentNodeMapping());
   });
@@ -1102,6 +1171,12 @@ window.addEventListener("pywebviewready", () => {
     try {
       const workflow = await readSelectedWorkflow();
       const presetSettings = readPresetSettings();
+      const mappingCheck = inspectNodeMapping(workflow, presetSettings.node_mapping);
+      if (mappingCheck.errors.length) {
+        renderMappingPreview(workflow);
+        throw new Error("Corrige los conflictos del mapa antes de enviar: " + mappingCheck.errors.join(" "));
+      }
+      renderMappingPreview(workflow);
       const response = await api("/api/v1/media/jobs", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ kind: $("media-kind").value, prompt, workflow,
