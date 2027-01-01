@@ -237,6 +237,55 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 503)
         self.assertEqual(json.loads(body)["error"]["code"], "MODEL_NOT_CONFIGURED")
 
+    def test_web_search_api_requires_authentication(self):
+        status, body = self.request(
+            "POST", "/api/v1/web/search",
+            body=json.dumps({"query": "NEXORA AI"}),
+            headers={"Content-Type": "application/json"}
+        )
+        self.assertEqual(status, 401)
+        self.assertEqual(json.loads(body)["error"]["code"], "UNAUTHORIZED")
+
+    def test_web_search_api_returns_bounded_results_without_cloud_ai(self):
+        results = [{"title": "NEXORA docs", "url": "https://example.com/docs",
+                    "snippet": "Project documentation"}]
+        with patch("nexora_core.server.search_web", return_value=results) as search:
+            status, body = self.request(
+                "POST", "/api/v1/web/search",
+                body=json.dumps({"query": "NEXORA", "limit": 1}),
+                headers=self.auth_headers()
+            )
+        self.assertEqual(status, 200)
+        payload = json.loads(body)
+        self.assertEqual(payload["results"], results)
+        self.assertEqual(payload["count"], 1)
+        self.assertFalse(payload["cloud_ai"])
+        search.assert_called_once_with("NEXORA", 1)
+
+    def test_web_search_api_rejects_invalid_query(self):
+        status, body = self.request(
+            "POST", "/api/v1/web/search",
+            body=json.dumps({"query": " "}),
+            headers=self.auth_headers()
+        )
+        self.assertEqual(status, 422)
+        self.assertEqual(json.loads(body)["error"]["code"], "WEB_SEARCH_FAILED")
+
+    def test_web_read_api_returns_page_without_cloud_ai(self):
+        page = {"title": "Example", "url": "https://example.com/",
+                "text": "Local extraction", "truncated": "false"}
+        with patch("nexora_core.server.read_webpage", return_value=page) as reader:
+            status, body = self.request(
+                "POST", "/api/v1/web/read",
+                body=json.dumps({"url": "https://example.com/"}),
+                headers=self.auth_headers()
+            )
+        self.assertEqual(status, 200)
+        payload = json.loads(body)
+        self.assertEqual(payload["page"], page)
+        self.assertFalse(payload["cloud_ai"])
+        reader.assert_called_once_with("https://example.com/")
+
     def test_chat_uses_configured_local_provider(self):
         self.server.model_provider = StubModel()
         status, body = self.request("POST", "/api/v1/chat",
