@@ -109,6 +109,23 @@ class MultimediaBridgeTests(unittest.TestCase):
             result = multimedia.check_workflow_dependencies("image", workflow)
         self.assertEqual(result["models"][0]["status"], "available")
 
+    def test_dependency_check_detects_missing_required_node_inputs(self):
+        workflow = {
+            "1": {"class_type": "KSampler", "inputs": {"steps": 20}},
+            "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}"}}
+        }
+        with patch.object(multimedia, "engine_status", return_value={"available": True}), \\
+             patch.object(multimedia, "_request_json", side_effect=[
+                 {"KSampler": {"input": {"required": {"steps": ["INT", {}], "seed": ["INT", {}]}}}},
+                 {"CLIPTextEncode": {"input": {}}}
+             ]):
+            result = multimedia.check_workflow_dependencies("image", workflow)
+        sampler = next(node for node in result["nodes"] if node["class_type"] == "KSampler")
+        self.assertEqual(sampler["compatibility"], "incompatible")
+        self.assertEqual(sampler["missing_required_inputs"], ["seed"])
+        self.assertEqual(sampler["missing_by_node"], {"1": ["seed"]})
+        self.assertEqual(result["summary"]["nodes_incompatible"], 1)
+
     def test_dependency_check_does_not_claim_unknown_model_is_installed(self):
         workflow = {
             "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "missing.safetensors"}},
