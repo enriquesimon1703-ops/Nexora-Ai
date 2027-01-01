@@ -30,9 +30,13 @@ class WorkflowCatalogTests(unittest.TestCase):
                          {"node_id": "4", "input": "width"})
 
     def test_starter_image_workflow_rejects_checkpoint_paths(self):
-        for value in ("", "../model.safetensors", "folder\\\\model.safetensors", ".."):
+        for value in ("", "../model.safetensors", "folder\\\\model.safetensors", "..", "/absolute.safetensors", "folder/../model.safetensors"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 workflow_catalog.build_starter_image_workflow(value)
+
+    def test_starter_workflow_accepts_safe_nested_checkpoint_name(self):
+        workflow = workflow_catalog.build_starter_image_workflow("sdxl/realistic.safetensors")
+        self.assertEqual(workflow["1"]["inputs"]["ckpt_name"], "sdxl/realistic.safetensors")
 
     def test_catalog_rejects_unknown_kind(self):
         with self.assertRaises(ValueError):
