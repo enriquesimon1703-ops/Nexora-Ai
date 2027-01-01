@@ -35,6 +35,29 @@ Requires bearer token and JSON body:
 
 When configured, the service sends the prompt to the local llama.cpp runtime. If the model is missing, fails to load, or errors during generation, the API returns an explicit error. It never fabricates an answer and never falls back to a cloud provider.
 
+
+### GET /api/v1/devices
+
+Requires bearer token. Returns locally registered device metadata, including label, public-key fingerprint, permissions, and active/revoked status. This is a desktop-local management endpoint; it does not create a pairing or authenticate a remote device.
+
+Response includes `remote_pairing_enabled: false` while the secure relay and reviewed handshake are not implemented.
+
+### POST /api/v1/devices/{device_id}/permissions
+
+Requires bearer token and JSON body:
+
+```json
+{ "permissions": ["chat:read_write"] }
+```
+
+Only the currently supported `chat:read_write` permission may be assigned. An empty list removes all permissions. Unknown permissions are rejected. Only active registered devices can be updated.
+
+### DELETE /api/v1/devices/{device_id}
+
+Requires bearer token. Revokes an active device locally. Repeated revocation returns a not-found/inactive response. Revocation prevents future local authorization checks from passing.
+
+The API intentionally has no endpoint to register a device. Registration must only be called by a future pairing implementation after a reviewed cryptographic handshake and explicit user approval. These management routes do not enable remote access; Core remains loopback-only.
+
 ## Run from source
 
 Generate a private random token locally and set it as `NEXORA_LOCAL_TOKEN`. Install with `python -m pip install -e ".[local-model]"`, set `NEXORA_MODEL_PATH` to your local GGUF file, then run `nexora-core` or `python -m nexora_core.server`.
