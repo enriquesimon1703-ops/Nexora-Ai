@@ -204,6 +204,9 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if path == "/api/v1/media/status":
             self._send(200, {"media": multimedia.engine_status()}, self._cors_headers)
             return
+        if path == "/api/v1/media/diagnostics":
+            self._send(200, {"diagnostics": multimedia.engine_diagnostics()}, self._cors_headers)
+            return
         if path == "/api/v1/media/workflows":
             self._send(200, {"workflows": self.server.store.list_media_workflows()}, self._cors_headers)
             return
