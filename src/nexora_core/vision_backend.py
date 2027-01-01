@@ -83,11 +83,34 @@ def inspect_backend(data_dir: Path | None = None) -> dict[str, Any]:
 
     executable = None
     if runtime_dir.is_dir() and not runtime_dir.is_symlink():
-        for name in BACKEND_NAMES:
-            candidate = runtime_dir / name
-            if _regular_file(candidate, runtime_dir):
-                executable = candidate
-                break
+        runtime_root = runtime_dir.resolve()
+        stack: list[tuple[Path, int]] = [(runtime_root, 0)]
+        visited = 0
+        while stack and visited < MAX_MODEL_SCAN and executable is None:
+            folder, depth = stack.pop()
+            try:
+                with os.scandir(folder) as entries:
+                    for entry in entries:
+                        if visited >= MAX_MODEL_SCAN:
+                            break
+                        visited += 1
+                        try:
+                            if entry.is_symlink():
+                                continue
+                            candidate = Path(entry.path)
+                            if entry.is_dir(follow_symlinks=False):
+                                if depth < MAX_SCAN_DEPTH:
+                                    stack.append((candidate, depth + 1))
+                                continue
+                            if (entry.is_file(follow_symlinks=False)
+                                    and candidate.name.lower() in BACKEND_NAMES
+                                    and _regular_file(candidate, candidate.parent)):
+                                executable = candidate
+                                break
+                        except OSError:
+                            continue
+            except OSError:
+                continue
 
     models = _model_inventory(models_dir)
     system = platform.system()
@@ -110,6 +133,7 @@ def inspect_backend(data_dir: Path | None = None) -> dict[str, Any]:
         "backend": "stable-diffusion.cpp",
         "backend_installed": executable is not None,
         "backend_executable": executable.name if executable else None,
+        "backend_executable_relative_path": executable.relative_to(runtime_root).as_posix() if executable else None,
         "models_directory": "vision/models",
         "runtime_directory": "vision/runtime",
         "platform": system,
