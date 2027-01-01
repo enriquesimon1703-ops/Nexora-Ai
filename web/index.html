@@ -157,6 +157,10 @@
                   <label>Seed (-1 aleatoria)<input id="media-seed" type="number" min="-1" value="-1"></label>
                   <label id="media-frames-label">Frames (vídeo)<input id="media-frames" type="number" min="1" max="240" value="49"></label>
                 </div>
+                <label for="media-node-mapping">Vincular parámetros con nodos (JSON)</label>
+                <textarea id="media-node-mapping" rows="5" spellcheck="false" placeholder='{"width":{"node_id":"5","input":"width"},"steps":{"node_id":"7","input":"steps"}}'></textarea>
+                <p class="media-message">Especifica solo nodos y entradas que existan en tu workflow. Ejemplo: {"width":{"node_id":"5","input":"width"}}. Las entradas se validan antes de enviar.</p>
+                <details class="media-node-help"><summary>Ver nodos y entradas del workflow cargado</summary><pre id="media-node-catalog">Carga un workflow para consultar sus nodos.</pre></details>
                 <button id="media-preset-save" class="secondary" type="button">Guardar configuración</button>
                 <label for="media-preset-select">Presets guardados</label>
                 <select id="media-preset-select"><option value="">No hay presets cargados</option></select>
@@ -164,7 +168,7 @@
                   <button id="media-preset-load" class="secondary" type="button">Aplicar al formulario</button>
                   <button id="media-preset-delete" class="secondary" type="button">Eliminar preset</button>
                 </div>
-                <p class="media-message">Estos presets guardan preferencias. Para modificar la generación real, el workflow debe tener nodos y conexiones compatibles; NEXORA no cambia nodos automáticamente.</p>
+                <p class="media-message">Los parámetros vinculados se aplican únicamente a las entradas que selecciones. Los demás ajustes quedan como preferencias.</p>
               </div>
               <button id="media-generate" class="document-button" type="button">Enviar al motor local</button>
               <p id="media-message" class="media-message" aria-live="polite">Requiere ComfyUI local, un workflow y los modelos correspondientes.</p><div id="media-results" class="media-results" aria-live="polite"></div>
