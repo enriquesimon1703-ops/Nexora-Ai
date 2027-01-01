@@ -43,6 +43,10 @@ py -m http.server 5173 --directory web
 
 Open `http://localhost:5173`, choose **Conexión**, enter the same local token, and connect. Keep the token private. Browser mode is intended for local development on the same computer.
 
+## iPhone and remote pairing status
+
+The GitHub Pages interface can be installed as a web app, but it does not yet connect an iPhone to the Windows Core. The Core intentionally accepts loopback requests only. Do not expose its port or reuse its local bearer token over the Internet. The planned outbound-relay and end-to-end encrypted pairing design is documented in [Secure phone-to-desktop pairing](DEVICE_PAIRING.md). This is a design document, not an implemented feature.
+
 ## Local data
 
 On Windows, NEXORA stores application data under:
