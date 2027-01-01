@@ -470,6 +470,41 @@ function renderVisionBackend(info) {
     list.append(item);
   }
 }
+function renderVisionJob(job) {
+  const status = job?.status || "idle";
+  const labels = {
+    idle: "Sin tareas activas", queued: "En espera", running: "Generando imagen…",
+    completed: "Generación completada", failed: "La generación falló", cancelled: "Generación cancelada"
+  };
+  $("vision-job-status").textContent = labels[status] || "Estado de tarea desconocido";
+  $("vision-job-cancel").disabled = !["queued", "running"].includes(status);
+}
+async function refreshVisionJob() {
+  if (!state.token) return;
+  try {
+    const response = await api("/api/v1/vision/jobs", { cache: "no-store" });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.message || "No se pudo consultar la tarea.");
+    renderVisionJob(payload.job);
+  } catch (error) {
+    $("vision-job-status").textContent = error.message || "No se pudo consultar la tarea.";
+  }
+}
+async function cancelVisionJob() {
+  if (!state.token) return;
+  const current = $("vision-job-status").textContent;
+  $("vision-job-cancel").disabled = true;
+  try {
+    const response = await api("/api/v1/vision/jobs/" + encodeURIComponent(window.visionJobId || ""), { method: "DELETE" });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.message || "No se pudo cancelar la tarea.");
+    renderVisionJob(payload.job);
+  } catch (error) {
+    $("vision-job-status").textContent = error.message || current;
+  } finally {
+    await refreshVisionJob();
+  }
+}
 async function refreshVisionRuntime() {
   const button = $("vision-refresh");
   if (!state.token) {
@@ -493,6 +528,27 @@ async function refreshVisionRuntime() {
     if (!backendResponse.ok) throw new Error(backendPayload.error?.message || "No se pudo consultar el motor administrado.");
     renderVisionRuntime(runtimePayload.runtime, runtimePayload.generation_available, runtimePayload.note);
     renderVisionBackend(backendPayload.backend);
+    const modelSelect = $("vision-model-select");
+    modelSelect.replaceChildren();
+    const models = backendPayload.backend?.models || [];
+    if (models.length) {
+      for (const model of models) {
+        const option = document.createElement("option");
+        option.value = model.relative_path || model.name;
+        option.textContent = model.name;
+        modelSelect.append(option);
+      }
+    } else {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "No hay modelos instalados";
+      modelSelect.append(option);
+    }
+    // Keep generation disabled until a real Windows/Vulkan acceptance test is recorded.
+    $("vision-generate").disabled = true;
+    $("vision-prompt").disabled = true;
+    modelSelect.disabled = true;
+    await refreshVisionJob();
     $("vision-message").textContent = "Diagnóstico actualizado. No se han ejecutado motores ni descargado modelos.";
   } catch (error) {
     $("vision-status").textContent = "No disponible";
@@ -509,6 +565,8 @@ $("vision-toggle").addEventListener("click", () => {
 });
 $("close-vision").addEventListener("click", () => $("vision-panel").classList.add("hidden"));
 $("vision-refresh").addEventListener("click", refreshVisionRuntime);
+$("vision-job-refresh").addEventListener("click", refreshVisionJob);
+$("vision-job-cancel").addEventListener("click", cancelVisionJob);
 
 $("library-toggle").addEventListener("click", () => {
   $("library-panel").classList.remove("hidden");
