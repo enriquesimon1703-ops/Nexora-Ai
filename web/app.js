@@ -844,7 +844,7 @@ window.addEventListener("pywebviewready", () => {
           const statusData = await statusResponse.json();
           if (!statusResponse.ok) throw new Error(statusData.error?.message || "No se pudo actualizar la tarea.");
           const current = statusData.job;
-          setMessage("Tarea " + current.job_id + ": " + current.status + ".");
+          setMessage(current.status_note || ("Tarea " + current.job_id + ": " + current.status + "."));
           $("media-results").replaceChildren();
           if (current.status === "completed") {
             for (let index = 0; index < (current.outputs || []).length; index++) {
@@ -1690,11 +1690,13 @@ window.addEventListener("pywebviewready", () => {
               $("media-results").append(card);
             }
             setMessage("Resultados listos. Puedes verlos y descargarlos aquí.");
+            await loadMediaHistory();
             button.disabled = false;
             return;
           }
           if (job.status === "error" || job.status === "failed") {
             setMessage("ComfyUI informó un error. Revisa el registro de esa tarea en ComfyUI.");
+            await loadMediaHistory();
             button.disabled = false;
             return;
           }
