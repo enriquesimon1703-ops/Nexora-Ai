@@ -359,6 +359,7 @@ class ConversationStore:
                           ON CONFLICT(id) DO UPDATE SET status=excluded.status,
                           outputs=excluded.outputs, updated_at=excluded.updated_at""",
                        (job_id, kind, prompt, status, encoded, created, now))
+            db.execute("DELETE FROM media_jobs WHERE id NOT IN (SELECT id FROM media_jobs ORDER BY created_at DESC LIMIT 200)")
         return {"job_id": job_id, "kind": kind, "prompt": prompt, "status": status,
                 "outputs": safe_outputs, "created_at": created, "updated_at": now}
 
