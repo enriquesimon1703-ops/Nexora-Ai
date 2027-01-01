@@ -292,9 +292,11 @@ class NexoraHandler(BaseHTTPRequestHandler):
             job = self.server.vision_jobs.snapshot()
             if job.get("job_id"):
                 try:
+                    saved = self.server.store.get_media_job(job["job_id"])
+                    outputs = saved.get("outputs", []) if saved else [{"source": "vision"}]
                     self.server.store.save_media_job(
                         job["job_id"], "image", job.get("prompt", "Imagen creada con NEXORA"),
-                        job.get("status", "unknown"),
+                        job.get("status", "unknown"), outputs,
                     )
                 except ValueError:
                     pass
@@ -718,7 +720,7 @@ class NexoraHandler(BaseHTTPRequestHandler):
             try:
                 job = self.server.vision_jobs.start(prompt, **options)
                 self.server.store.save_media_job(
-                    job["job_id"], "image", job["prompt"], job["status"]
+                    job["job_id"], "image", job["prompt"], job["status"], [{"source": "vision"}]
                 )
             except VisionJobError as exc:
                 self._send(409, {"error": {"code": "VISION_JOB_REJECTED", "message": str(exc)}}, self._cors_headers)
