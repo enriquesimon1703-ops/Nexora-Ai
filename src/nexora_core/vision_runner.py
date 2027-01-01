@@ -140,10 +140,28 @@ def generate_image(
 
     if runtime_dir.is_symlink() or models_dir.is_symlink():
         raise VisionGenerationError("Las carpetas administradas de Vision no pueden ser enlaces simbólicos.")
-    executable_path = runtime_dir / "sd-cli.exe"
-    executable = _managed_file(executable_path, runtime_dir, {".exe"})
-    if executable.name != "sd-cli.exe":
-        raise VisionGenerationError("No se encontró el ejecutable Windows esperado.")
+    executable_candidates = []
+    if runtime_dir.is_dir():
+        stack = [(runtime_dir, 0)]
+        visited = 0
+        while stack and visited < 500:
+            folder, depth = stack.pop()
+            try:
+                for child in folder.iterdir():
+                    visited += 1
+                    if visited > 500:
+                        break
+                    if child.is_symlink():
+                        continue
+                    if child.is_dir() and depth < 8:
+                        stack.append((child, depth + 1))
+                    elif child.is_file() and child.name.lower() == "sd-cli.exe":
+                        executable_candidates.append(child)
+            except OSError:
+                continue
+    if len(executable_candidates) != 1:
+        raise VisionGenerationError("No se encontró un único ejecutable Windows administrado.")
+    executable = _managed_file(executable_candidates[0], runtime_dir, {".exe"})
 
     if not isinstance(model_name, str) or not model_name or len(model_name) > 240:
         raise VisionGenerationError("Selecciona un modelo local válido.")
@@ -168,7 +186,7 @@ def generate_image(
     try:
         process = subprocess.Popen(
             command,
-            cwd=str(runtime_dir),
+            cwd=str(executable.parent),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
