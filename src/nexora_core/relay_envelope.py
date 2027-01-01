@@ -93,8 +93,11 @@ def validate_opaque_envelope(
         raise EnvelopeValidationError("Invalid ciphertext encoding.") from None
     if not decoded:
         raise EnvelopeValidationError("ciphertext must not be empty.")
+    unpadded = ciphertext.rstrip("=")
+    supplied_padding = len(ciphertext) - len(unpadded)
+    required_padding = (-len(unpadded)) % 4
     canonical = base64.urlsafe_b64encode(decoded).decode("ascii").rstrip("=")
-    if ciphertext.rstrip("=") != canonical or len(ciphertext) - len(ciphertext.rstrip("=")) > 2:
+    if unpadded != canonical or (supplied_padding and supplied_padding != required_padding):
         raise EnvelopeValidationError("Ciphertext encoding is not canonical base64url.")
 
     # Bound the entire canonical outer envelope, not only the encrypted body.
