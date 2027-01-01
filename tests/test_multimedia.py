@@ -305,6 +305,39 @@ class MultimediaBridgeTests(unittest.TestCase):
         self.assertEqual(queued["1"]["inputs"]["text"], "A test scene")
         self.assertEqual(workflow["1"]["inputs"]["steps"], 20)
 
+    def test_engine_diagnostics_reports_system_devices_and_model_catalogs(self):
+        responses = {
+            "/system_stats": {
+                "system": {"comfyui_version": "0.3.0", "python_version": "3.13"},
+                "devices": [{"name": "AMD Radeon RX 7900 XTX", "type": "cuda",
+                             "vram_total": 24 * 1024**3, "vram_free": 20 * 1024**3}],
+            },
+            "/models/checkpoints": ["sdxl_base.safetensors"],
+            "/models/loras": [],
+            "/models/vae": ["vae.safetensors"],
+            "/models/diffusion_models": ["video_model.safetensors"],
+            "/models/controlnet": [],
+            "/models/embeddings": [],
+            "/models/upscale_models": [],
+        }
+        with patch.object(multimedia, "_request_json", side_effect=lambda path: responses[path]):
+            report = multimedia.engine_diagnostics()
+        self.assertTrue(report["available"])
+        self.assertEqual(report["devices"][0]["name"], "AMD Radeon RX 7900 XTX")
+        self.assertEqual(report["devices"][0]["vram_total_bytes"], 24 * 1024**3)
+        self.assertEqual(report["models"][0]["count"], 1)
+        self.assertEqual(report["models"][0]["examples"], ["sdxl_base.safetensors"])
+        self.assertEqual(report["models"][1]["count"], 0)
+        self.assertTrue(report["local_only"])
+        self.assertTrue(any("solo lectura" in item for item in report["limitations"]))
+
+    def test_engine_diagnostics_reports_comfyui_unavailable_without_model_queries(self):
+        with patch.object(multimedia, "_request_json", side_effect=multimedia.MediaEngineError("offline")) as request:
+            report = multimedia.engine_diagnostics()
+        self.assertFalse(report["available"])
+        self.assertEqual(report["models"], [])
+        self.assertEqual(request.call_count, 1)
+
     def test_job_id_rejects_path_traversal(self):
         with self.assertRaises(multimedia.MediaEngineError):
             multimedia.job_status("../secrets")
