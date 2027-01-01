@@ -321,27 +321,6 @@ class NexoraHandler(BaseHTTPRequestHandler):
             )
             self._send(200, {"assets": assets}, self._cors_headers)
             return
-        device_permissions_prefix = "/api/v1/devices/"
-        if path.startswith(device_permissions_prefix) and path.endswith("/permissions"):
-            device_id = path[len(device_permissions_prefix):-len("/permissions")].strip("/")
-            if not device_id or "/" in device_id:
-                self._send(400, {"error": {"code": "INVALID_DEVICE_ID", "message": "ID de dispositivo no válido."}}, self._cors_headers)
-                return
-            payload = self._read_json(max_bytes=4096)
-            if payload is None:
-                return
-            try:
-                device = self.server.store.update_paired_device_permissions(
-                    device_id, payload.get("permissions")
-                )
-            except ValueError as exc:
-                self._send(400, {"error": {"code": "INVALID_DEVICE_PERMISSIONS", "message": str(exc)}}, self._cors_headers)
-                return
-            if device is None:
-                self._send(404, {"error": {"code": "DEVICE_NOT_FOUND_OR_INACTIVE", "message": "El dispositivo no existe o no está activo."}}, self._cors_headers)
-                return
-            self._send(200, {"device": device}, self._cors_headers)
-            return
         if path == "/api/v1/media/collections":
             self._send(200, {"collections": self.server.store.list_media_collections()}, self._cors_headers)
             return
@@ -610,6 +589,27 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if not self._authorized():
             return
         path = urlparse(self.path).path
+        device_permissions_prefix = "/api/v1/devices/"
+        if path.startswith(device_permissions_prefix) and path.endswith("/permissions"):
+            device_id = path[len(device_permissions_prefix):-len("/permissions")].strip("/")
+            if not device_id or "/" in device_id:
+                self._send(400, {"error": {"code": "INVALID_DEVICE_ID", "message": "ID de dispositivo no válido."}}, self._cors_headers)
+                return
+            payload = self._read_json(max_bytes=4096)
+            if payload is None:
+                return
+            try:
+                device = self.server.store.update_paired_device_permissions(
+                    device_id, payload.get("permissions")
+                )
+            except ValueError as exc:
+                self._send(400, {"error": {"code": "INVALID_DEVICE_PERMISSIONS", "message": str(exc)}}, self._cors_headers)
+                return
+            if device is None:
+                self._send(404, {"error": {"code": "DEVICE_NOT_FOUND_OR_INACTIVE", "message": "El dispositivo no existe o no está activo."}}, self._cors_headers)
+                return
+            self._send(200, {"device": device}, self._cors_headers)
+            return
         if path == "/api/v1/media/collections":
             payload = self._read_json(max_bytes=4096)
             if payload is None:
