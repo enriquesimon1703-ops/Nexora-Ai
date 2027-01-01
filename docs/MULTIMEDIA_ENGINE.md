@@ -173,3 +173,7 @@ El flujo inicial usa 1024 × 1024, 30 steps, CFG 7 y sampler Euler como valores 
 El Estudio multimedia incluye un selector que consulta `GET /api/v1/media/checkpoints` y muestra los nombres que ComfyUI devuelve en su catálogo local `/models/checkpoints`. El servidor filtra entradas con rutas absolutas o segmentos de traversal; la lista es de solo lectura y no descarga modelos. El usuario selecciona un checkpoint detectado y NEXORA crea el workflow inicial estándar. Si ComfyUI no está iniciado, el panel muestra el error en vez de inventar modelos disponibles.
 
 Cuando un preset asigna `seed = -1` a un input de sampler, NEXORA lo sustituye por un entero aleatorio de 64 bits mediante el generador seguro de Python antes de enviar el grafo a ComfyUI. Así evita enviar el valor centinela -1 a un input de semilla que espera un entero no negativo. El workflow original sigue sin modificarse.
+
+### Prueba cinematográfica de un clic
+
+Después de consultar el catálogo local y crear el workflow inicial con un checkpoint detectado, el Estudio multimedia ofrece **Generar imagen de prueba cinematográfica**. El botón rellena un prompt de demostración y solicita confirmación antes de enviar la tarea al endpoint autenticado de generaciones. La tarea se ejecuta únicamente en el ComfyUI local configurado; consume recursos de GPU y no descarga modelos. Si no hay workflow inicial cargado, el botón explica el paso que falta. La acción no certifica calidad ni compatibilidad: el resultado depende del checkpoint, backend AMD, versiones y memoria disponibles.
