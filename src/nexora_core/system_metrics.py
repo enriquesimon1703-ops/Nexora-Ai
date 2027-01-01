@@ -31,7 +31,7 @@ def _parse_gpu_engine_samples(payload: str) -> float | None:
 
     engines: dict[tuple[str, str, str, str], float] = {}
     pattern = re.compile(
-        r"luid_([^_]+)_phys_(\d+)_eng_(\d+)_engtype_([^_]+)",
+        r"luid_(.+?)_phys_(\d+)_eng_(\d+)_engtype_(.+)",
         re.IGNORECASE,
     )
     for sample in samples:
