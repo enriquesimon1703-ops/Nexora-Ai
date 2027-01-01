@@ -29,25 +29,29 @@ class RelayConfig:
         if not raw_endpoint:
             return cls(endpoint=None, requested=requested)
 
-        parsed = urlsplit(raw_endpoint)
+        if any(character.isspace() or ord(character) < 32 for character in raw_endpoint):
+            raise ValueError("NEXORA_RELAY_URL must not contain whitespace or control characters.")
+        try:
+            parsed = urlsplit(raw_endpoint)
+            hostname = parsed.hostname
+            port = parsed.port
+        except ValueError:
+            raise ValueError("NEXORA_RELAY_URL contains an invalid host or port.") from None
+
         if (
             parsed.scheme != "wss"
-            or not parsed.hostname
+            or not hostname
             or parsed.username is not None
             or parsed.password is not None
             or parsed.query
             or parsed.fragment
-            or parsed.port == 0
+            or port == 0
+            or not parsed.netloc
         ):
             raise ValueError(
                 "NEXORA_RELAY_URL must be a secure wss:// URL without credentials, "
-                "query, or fragment."
+                "query, or fragment, and with a valid host and port."
             )
-        # Accessing .port can raise ValueError for malformed/out-of-range ports.
-        try:
-            parsed.port
-        except ValueError:
-            raise ValueError("NEXORA_RELAY_URL contains an invalid port.") from None
         return cls(endpoint=raw_endpoint.rstrip("/"), requested=requested)
 
 
