@@ -479,6 +479,8 @@ function renderVisionJob(job) {
   };
   $("vision-job-status").textContent = labels[status] || "Estado de tarea desconocido";
   $("vision-job-cancel").disabled = !["queued", "running"].includes(status);
+  $("vision-save-result").hidden = !(status === "completed" && job?.result_ready === true);
+  $("vision-save-result").disabled = false;
 }
 async function refreshVisionJob() {
   if (!state.token) return;
@@ -507,6 +509,24 @@ async function cancelVisionJob() {
     await refreshVisionJob();
   }
 }
+$("vision-save-result").addEventListener("click", async () => {
+  const button = $("vision-save-result");
+  const jobId = window.visionJobId;
+  if (!state.token || !jobId) return;
+  button.disabled = true;
+  try {
+    const response = await api("/api/v1/vision/jobs/" + encodeURIComponent(jobId) + "/save", { method: "POST" });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.message || "No se pudo guardar la imagen.");
+    button.hidden = true;
+    await loadMediaLibrary();
+    setMessage("Imagen guardada en la biblioteca local de NEXORA.");
+    await refreshVisionJob();
+  } catch (error) {
+    setMessage(error.message || "No se pudo guardar la imagen.");
+    button.disabled = false;
+  }
+});
 async function refreshVisionRuntime() {
   const button = $("vision-refresh");
   if (!state.token) {
