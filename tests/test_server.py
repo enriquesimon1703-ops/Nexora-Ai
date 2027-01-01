@@ -573,6 +573,63 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(json.loads(body)["error"]["code"], "MODEL_NOT_CONFIGURED")
 
 
+    def test_device_list_requires_authentication(self):
+        status, body = self.request("GET", "/api/v1/devices")
+        self.assertEqual(status, 401)
+        self.assertEqual(json.loads(body)["error"]["code"], "UNAUTHORIZED")
+
+    def test_device_management_api_lists_registered_devices(self):
+        device_id = "4b3d3e2a-6f7a-4c5d-8e9f-0123456789ab"
+        self.server.store.register_paired_device(
+            device_id, "NEXORA iPhone", "a" * 64
+        )
+        status, body = self.request("GET", "/api/v1/devices",
+                                    headers=self.auth_headers())
+        self.assertEqual(status, 200)
+        payload = json.loads(body)
+        self.assertEqual(payload["count"], 1)
+        self.assertEqual(payload["devices"][0]["id"], device_id)
+        self.assertFalse(payload["remote_pairing_enabled"])
+
+    def test_device_permissions_api_updates_only_allowlisted_permissions(self):
+        device_id = "4b3d3e2a-6f7a-4c5d-8e9f-0123456789ab"
+        self.server.store.register_paired_device(
+            device_id, "NEXORA iPhone", "a" * 64, permissions=[]
+        )
+        status, body = self.request(
+            "POST", f"/api/v1/devices/{device_id}/permissions",
+            body=json.dumps({"permissions": ["chat:read_write"]}),
+            headers=self.auth_headers()
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["device"]["permissions"], ["chat:read_write"])
+        self.assertTrue(self.server.store.paired_device_allows(device_id, "chat:read_write"))
+
+        status, body = self.request(
+            "POST", f"/api/v1/devices/{device_id}/permissions",
+            body=json.dumps({"permissions": ["media:generate"]}),
+            headers=self.auth_headers()
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(json.loads(body)["error"]["code"], "INVALID_DEVICE_PERMISSIONS")
+
+    def test_device_delete_revokes_and_blocks_authorization(self):
+        device_id = "4b3d3e2a-6f7a-4c5d-8e9f-0123456789ab"
+        self.server.store.register_paired_device(
+            device_id, "NEXORA iPhone", "a" * 64
+        )
+        status, body = self.request("DELETE", f"/api/v1/devices/{device_id}",
+                                    headers=self.auth_headers())
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(body)["revoked"])
+        self.assertFalse(self.server.store.paired_device_allows(device_id, "chat:read_write"))
+
+        status, body = self.request("DELETE", f"/api/v1/devices/{device_id}",
+                                    headers=self.auth_headers())
+        self.assertEqual(status, 404)
+        self.assertEqual(json.loads(body)["error"]["code"], "DEVICE_NOT_FOUND_OR_REVOKED")
+
+
 if __name__ == "__main__":
     unittest.main()
 
