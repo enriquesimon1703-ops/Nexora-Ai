@@ -77,6 +77,28 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)["diagnostics"], report)
 
+    def test_media_starter_workflow_requires_checkpoint_in_local_catalog(self):
+        with patch("nexora_core.server.multimedia._request_json", return_value=["demo.safetensors"]):
+            status, body = self.request(
+                "GET", "/api/v1/media/workflows/starter?checkpoint=demo.safetensors",
+                headers=self.auth_headers()
+            )
+        self.assertEqual(status, 200)
+        payload = json.loads(body)
+        self.assertEqual(payload["checkpoint"], "demo.safetensors")
+        self.assertTrue(payload["validation"]["valid"])
+        self.assertEqual(payload["workflow"]["1"]["inputs"]["ckpt_name"], "demo.safetensors")
+        self.assertTrue(payload["requires_local_test"])
+
+    def test_media_starter_workflow_rejects_checkpoint_not_installed(self):
+        with patch("nexora_core.server.multimedia._request_json", return_value=["other.safetensors"]):
+            status, body = self.request(
+                "GET", "/api/v1/media/workflows/starter?checkpoint=missing.safetensors",
+                headers=self.auth_headers()
+            )
+        self.assertEqual(status, 404)
+        self.assertEqual(json.loads(body)["error"]["code"], "CHECKPOINT_NOT_FOUND")
+
     def test_media_library_import_preview_and_delete(self):
         job_id = "comfy_job_123"
         self.server.store.save_media_job(job_id, "image", "A lighthouse", "completed", [
