@@ -7,7 +7,7 @@ from unittest.mock import patch
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 
-from nexora_core.server import MAX_MEMORY_CONTEXT_CHARS, MAX_MEMORY_CONTEXT_ITEMS, NexoraHandler, _memory_context
+from nexora_core.server import MAX_MEMORY_CONTEXT_CHARS, MAX_MEMORY_CONTEXT_ITEMS, NexoraHandler, _memory_context, build_server
 from nexora_core.storage import ConversationStore
 
 
@@ -628,6 +628,37 @@ class CoreApiTests(unittest.TestCase):
                                     headers=self.auth_headers())
         self.assertEqual(status, 404)
         self.assertEqual(json.loads(body)["error"]["code"], "DEVICE_NOT_FOUND_OR_REVOKED")
+
+
+    def test_device_registration_is_not_exposed_as_an_api(self):
+        status, body = self.request(
+            "POST", "/api/v1/devices",
+            body=json.dumps({"id": "4b3d3e2a-6f7a-4c5d-8e9f-0123456789ab",
+                             "label": "Unverified phone",
+                             "key_fingerprint": "a" * 64}),
+            headers=self.auth_headers()
+        )
+        self.assertEqual(status, 404)
+        self.assertEqual(json.loads(body)["error"]["code"], "NOT_FOUND")
+        self.assertEqual(self.server.store.list_paired_devices(), [])
+
+    def test_device_permissions_reject_non_object_json(self):
+        device_id = "4b3d3e2a-6f7a-4c5d-8e9f-0123456789ab"
+        self.server.store.register_paired_device(
+            device_id, "NEXORA iPhone", "a" * 64
+        )
+        status, body = self.request(
+            "POST", f"/api/v1/devices/{device_id}/permissions",
+            body=json.dumps(["chat:read_write"]),
+            headers=self.auth_headers()
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(json.loads(body)["error"]["code"], "INVALID_BODY")
+        self.assertTrue(self.server.store.paired_device_allows(device_id, "chat:read_write"))
+
+    def test_core_refuses_non_loopback_bind_addresses(self):
+        with self.assertRaisesRegex(ValueError, "only bind to localhost"):
+            build_server(host="0.0.0.0", port=0)
 
 
 if __name__ == "__main__":
