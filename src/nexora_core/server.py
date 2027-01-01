@@ -238,6 +238,24 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 return
             self._send(200, {"blueprints": items, "executable_workflows_included": False}, self._cors_headers)
             return
+        if path == "/api/v1/media/checkpoints":
+            try:
+                catalog = multimedia._request_json("/models/checkpoints")
+            except multimedia.MediaEngineError as exc:
+                self._send(503, {"error": {"code": "MEDIA_ENGINE_UNAVAILABLE", "message": str(exc)}}, self._cors_headers)
+                return
+            if not isinstance(catalog, list):
+                self._send(502, {"error": {"code": "INVALID_MODEL_CATALOG", "message": "ComfyUI devolvió un catálogo de checkpoints no válido."}}, self._cors_headers)
+                return
+            checkpoints = sorted({item for item in catalog
+                                  if isinstance(item, str) and item and len(item) <= 240
+                                  and not chr(92) in item
+                                  and not item.startswith("/")
+                                  and all(part not in {"", ".", ".."} for part in item.split("/"))},
+                                 key=str.casefold)
+            self._send(200, {"checkpoints": checkpoints, "count": len(checkpoints),
+                             "source": "ComfyUI local"}, self._cors_headers)
+            return
         if path == "/api/v1/media/workflows/starter":
             checkpoint = parse_qs(urlparse(self.path).query).get("checkpoint", [""])[0].strip()
             if (not checkpoint or len(checkpoint) > 240 or checkpoint.startswith("/") or chr(92) in checkpoint\n                    or any(part in {"", ".", ".."} for part in checkpoint.split("/"))):
