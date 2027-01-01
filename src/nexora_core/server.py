@@ -1027,6 +1027,30 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 return
             self._send(200, {**result, "cloud_fallback": False}, self._cors_headers)
             return
+        if path == "/api/v1/web/search":
+            payload = self._read_json(max_bytes=4096)
+            if payload is None:
+                return
+            query = payload.get("query")
+            try:
+                results = search_web(query, payload.get("limit", 5))
+            except WebSearchError as exc:
+                self._send(422, {"error": {"code": "WEB_SEARCH_FAILED", "message": str(exc)}}, self._cors_headers)
+                return
+            self._send(200, {"results": results, "count": len(results),
+                             "provider": "DuckDuckGo HTML", "cloud_ai": False}, self._cors_headers)
+            return
+        if path == "/api/v1/web/read":
+            payload = self._read_json(max_bytes=4096)
+            if payload is None:
+                return
+            try:
+                page = read_webpage(payload.get("url"))
+            except WebSearchError as exc:
+                self._send(422, {"error": {"code": "WEB_READ_FAILED", "message": str(exc)}}, self._cors_headers)
+                return
+            self._send(200, {"page": page, "cloud_ai": False}, self._cors_headers)
+            return
         if path != "/api/v1/chat":
             self._send(404, {"error": {"code": "NOT_FOUND", "message": "Endpoint not found."}}, self._cors_headers)
             return
@@ -1044,7 +1068,7 @@ class NexoraHandler(BaseHTTPRequestHandler):
             self._send(503, {"error": {"code": code, "message": state.get("error", "No local language model is configured. Set NEXORA_MODEL_PATH to a local GGUF file. Cloud fallback is disabled.")},
                              "model": {"ready": False}}, self._cors_headers)
             return
-        conversation_id = payload.get("conversation_id")
+        web_search_enabled = payload.get("web_search", False)\n        if not isinstance(web_search_enabled, bool):\n            self._send(400, {"error": {"code": "INVALID_WEB_SEARCH_OPTION", "message": "web_search debe ser booleano."}}, self._cors_headers)\n            return\n        web_sources = []\n        if web_search_enabled:\n            try:\n                web_sources = search_web(message.strip(), 5)\n            except WebSearchError as exc:\n                self._send(502, {"error": {"code": "WEB_SEARCH_FAILED", "message": str(exc)}}, self._cors_headers)\n                return\n        conversation_id = payload.get("conversation_id")
         if conversation_id is not None and not isinstance(conversation_id, str):
             self._send(400, {"error": {"code": "INVALID_CONVERSATION", "message": "conversation_id must be text."}}, self._cors_headers)
             return
@@ -1087,7 +1111,7 @@ class NexoraHandler(BaseHTTPRequestHandler):
             return
         self._send(200, {"message": answer, "conversation_id": conversation_id,
                          "model": {"provider": "llama.cpp", "ready": True},
-                         "performance": performance, "cloud_fallback": False}, self._cors_headers)
+                         "performance": performance, "web_sources": web_sources, "cloud_fallback": False}, self._cors_headers)
 
 
 def build_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
