@@ -785,6 +785,98 @@ window.addEventListener("pywebviewready", () => {
   let activeWorkflow = null;
   let profiles = [];
   const profileSelect = $("media-profile-select");
+  const historyHost = $("media-job-history");
+  function mediaOutputCard(jobId, output, index, blob) {
+    const objectUrl = URL.createObjectURL(blob);
+    const card = document.createElement("div");
+    card.className = "media-result-card";
+    if (blob.type.startsWith("image/")) {
+      const preview = document.createElement("img");
+      preview.src = objectUrl;
+      preview.alt = output.filename || "Imagen generada";
+      card.append(preview);
+    } else if (blob.type.startsWith("video/")) {
+      const preview = document.createElement("video");
+      preview.src = objectUrl;
+      preview.controls = true;
+      preview.playsInline = true;
+      card.append(preview);
+    }
+    const download = document.createElement("a");
+    download.href = objectUrl;
+    download.download = output.filename || "nexora-media";
+    download.textContent = "Descargar " + (output.filename || "archivo generado");
+    card.append(download);
+    return card;
+  }
+  async function loadMediaHistory() {
+    if (!historyHost || !state.token) return;
+    const response = await api("/api/v1/media/jobs", { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message || "No se pudo cargar el historial.");
+    historyHost.replaceChildren();
+    const jobs = data.jobs || [];
+    if (!jobs.length) {
+      historyHost.textContent = "Todavía no hay generaciones guardadas.";
+      return;
+    }
+    for (const job of jobs) {
+      const row = document.createElement("div");
+      row.className = "media-history-item";
+      const info = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = (job.kind === "video" ? "Vídeo" : "Imagen") + " · " + job.status;
+      const prompt = document.createElement("p");
+      prompt.textContent = job.prompt;
+      const date = document.createElement("small");
+      date.textContent = new Date(job.created_at).toLocaleString();
+      info.append(title, prompt, date);
+      const actions = document.createElement("div");
+      actions.className = "workflow-profile-actions";
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "secondary";
+      open.textContent = job.status === "completed" ? "Ver resultado" : "Actualizar estado";
+      open.addEventListener("click", async () => {
+        open.disabled = true;
+        try {
+          const statusResponse = await api("/api/v1/media/jobs/" + encodeURIComponent(job.job_id), { cache: "no-store" });
+          const statusData = await statusResponse.json();
+          if (!statusResponse.ok) throw new Error(statusData.error?.message || "No se pudo actualizar la tarea.");
+          const current = statusData.job;
+          setMessage("Tarea " + current.job_id + ": " + current.status + ".");
+          $("media-results").replaceChildren();
+          if (current.status === "completed") {
+            for (let index = 0; index < (current.outputs || []).length; index++) {
+              const outputResponse = await api("/api/v1/media/jobs/" + encodeURIComponent(job.job_id) + "/outputs/" + index);
+              if (!outputResponse.ok) continue;
+              const blob = await outputResponse.blob();
+              $("media-results").append(mediaOutputCard(job.job_id, current.outputs[index], index, blob));
+            }
+          }
+          await loadMediaHistory();
+        } catch (error) { setMessage(error.message || "No se pudo recuperar la tarea."); }
+        finally { open.disabled = false; }
+      });
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "secondary";
+      remove.textContent = "Quitar del historial";
+      remove.addEventListener("click", async () => {
+        if (!window.confirm("¿Quitar este registro del historial local? No elimina archivos de ComfyUI.")) return;
+        remove.disabled = true;
+        try {
+          const deleteResponse = await api("/api/v1/media/jobs/" + encodeURIComponent(job.job_id), { method: "DELETE" });
+          if (!deleteResponse.ok) throw new Error("No se pudo quitar el registro.");
+          await loadMediaHistory();
+        } catch (error) { setMessage(error.message); remove.disabled = false; }
+      });
+      actions.append(open, remove);
+      row.append(info, actions);
+      historyHost.append(row);
+    }
+  }
+
   async function refreshProfiles() {
     const response = await api("/api/v1/media/workflows", { cache: "no-store" });
     const data = await response.json();
@@ -1613,5 +1705,15 @@ window.addEventListener("pywebviewready", () => {
       setMessage(error.message || "No se pudo procesar el workflow.");
       button.disabled = false;
     }
+  $("media-history-refresh").addEventListener("click", async () => {
+    const refresh = $("media-history-refresh");
+    refresh.disabled = true;
+    try { await loadMediaHistory(); setMessage("Historial actualizado."); }
+    catch (error) { setMessage(error.message || "No se pudo actualizar el historial."); }
+    finally { refresh.disabled = false; }
+  });
+  loadMediaHistory().catch(() => {
+    if (historyHost) historyHost.textContent = "Conecta NEXORA Core para consultar el historial local.";
+  });
   });
 })();
