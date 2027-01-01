@@ -145,6 +145,19 @@
               </div>
               <div class="media-preset-box">
                 <strong>Configuración reutilizable</strong>
+                <div class="media-template-box">
+                  <label for="media-template-select">Plantillas rápidas de parámetros</label>
+                  <select id="media-template-select">
+                    <option value="">Elige una plantilla…</option>
+                    <option value="image_portrait">Imagen · Retrato detallado</option>
+                    <option value="image_landscape">Imagen · Paisaje cinematográfico</option>
+                    <option value="image_fast">Imagen · Borrador rápido</option>
+                    <option value="video_cinematic">Vídeo · Cinemático</option>
+                    <option value="video_vertical">Vídeo · Vertical corto</option>
+                  </select>
+                  <button id="media-template-apply" class="secondary" type="button">Aplicar plantilla</button>
+                  <p class="media-message">Son puntos de partida editables, no incluyen modelos ni workflows. La compatibilidad final depende del workflow de ComfyUI.</p>
+                </div>
                 <label for="media-preset-name">Nombre del preset</label>
                 <input id="media-preset-name" maxlength="80" placeholder="Ej. Retrato 1024 · calidad">
                 <div class="media-preset-grid">
