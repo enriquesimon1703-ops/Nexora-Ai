@@ -157,6 +157,18 @@ class MultimediaBridgeTests(unittest.TestCase):
         })
         self.assertEqual(result["settings"]["node_mapping"]["width"]["node_id"], "5")
 
+    def test_submission_applies_explicit_mapping_before_queueing(self):
+        workflow = {
+            "1": {"class_type": "KSampler", "inputs": {"steps": 20, "text": "{{PROMPT}}"}}
+        }
+        settings = {"steps": 42, "node_mapping": {"steps": {"node_id": "1", "input": "steps"}}}
+        with patch.object(multimedia, "_request", return_value={"prompt_id": "mapped-job"}) as request:
+            multimedia.submit_workflow("image", "A test scene", workflow, settings)
+        queued = request.call_args.args[1]["prompt"]
+        self.assertEqual(queued["1"]["inputs"]["steps"], 42)
+        self.assertEqual(queued["1"]["inputs"]["text"], "A test scene")
+        self.assertEqual(workflow["1"]["inputs"]["steps"], 20)
+
     def test_job_id_rejects_path_traversal(self):
         with self.assertRaises(multimedia.MediaEngineError):
             multimedia.job_status("../secrets")
