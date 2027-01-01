@@ -343,6 +343,19 @@ class MultimediaBridgeTests(unittest.TestCase):
         self.assertEqual(updated["1"]["inputs"]["cfg"], 5.0)
         self.assertEqual(workflow["1"]["inputs"]["steps"], 20)
 
+    def test_random_seed_is_resolved_to_valid_comfyui_integer(self):
+        workflow = {
+            "1": {"class_type": "KSampler", "inputs": {"seed": 0}},
+            "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}"}}
+        }
+        with patch.object(multimedia.secrets, "randbelow", return_value=123456789) as random_seed:
+            updated = multimedia.apply_media_preset(
+                workflow, {"seed": -1}, {"seed": {"node_id": "1", "input": "seed"}}
+            )
+        random_seed.assert_called_once_with(2**64)
+        self.assertEqual(updated["1"]["inputs"]["seed"], 123456789)
+        self.assertEqual(workflow["1"]["inputs"]["seed"], 0)
+
     def test_preset_mapping_rejects_missing_node_or_input(self):
         workflow = {"1": {"inputs": {"text": "{{PROMPT}}"}}}
         with self.assertRaises(multimedia.MediaEngineError):
