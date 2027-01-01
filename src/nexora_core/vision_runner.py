@@ -109,13 +109,31 @@ def build_generation_command(
     if type(seed) is not int or not -(2**31) <= seed < 2**31:
         raise VisionGenerationError("La semilla no es válida.")
 
+    if not isinstance(capabilities, dict):
+        raise VisionGenerationError("Primero debes ejecutar el diagnóstico del motor para detectar sus opciones.")
+    tokens = capabilities.get("option_tokens")
+    if not isinstance(tokens, list) or not all(isinstance(item, str) for item in tokens):
+        raise VisionGenerationError("El diagnóstico no proporcionó opciones CLI verificables.")
+    available = set(tokens)
+    required = {"-m", "-p", "-W", "-H"}
+    if not required.issubset(available):
+        raise VisionGenerationError("Este ejecutable no confirma todas las opciones básicas requeridas.")
+    output_flag = "-o" if "-o" in available else "--output" if "--output" in available else None
+    if output_flag is None:
+        raise VisionGenerationError("Este ejecutable no confirma una opción de archivo de salida compatible.")
     command = [
         str(executable), "-m", str(model), "-p", prompt.strip(),
-        "-W", str(width), "-H", str(height), "--steps", str(steps),
-        "--seed", str(seed), "-o", str(output),
+        "-W", str(width), "-H", str(height), output_flag, str(output),
     ]
+    if "--steps" in available:
+        command.extend(["--steps", str(steps)])
+    if "--seed" in available:
+        command.extend(["--seed", str(seed)])
     if negative_prompt.strip():
-        command.extend(["-n", negative_prompt.strip()])
+        if "-n" in available:
+            command.extend(["-n", negative_prompt.strip()])
+        elif "--negative-prompt" in available:
+            command.extend(["--negative-prompt", negative_prompt.strip()])
     return command
 
 
