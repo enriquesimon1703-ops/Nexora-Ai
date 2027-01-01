@@ -590,6 +590,45 @@ $("vision-save-result").addEventListener("click", async () => {
     button.disabled = false;
   }
 });
+function renderVisionSetup(setup) {
+  const names = { runtime: "Motor", models: "Modelos", cache: "Caché", output: "Salida" };
+  const folders = setup?.folders || {};
+  $("vision-setup-status").textContent = setup?.ready ? "Carpetas preparadas" : "Preparación pendiente";
+  $("vision-setup-folders").replaceChildren();
+  for (const [key, label] of Object.entries(names)) {
+    const item = document.createElement("p");
+    const state = folders[key]?.ready ? "Lista" : folders[key]?.status === "unsafe" ? "Ruta no segura" : "Pendiente";
+    item.textContent = label + ": " + state;
+    $("vision-setup-folders").append(item);
+  }
+}
+async function prepareVisionFolders() {
+  const button = $("vision-prepare-folders");
+  if (!state.token) {
+    $("vision-setup-message").textContent = "Conecta NEXORA Core para preparar las carpetas.";
+    return;
+  }
+  button.disabled = true;
+  button.textContent = "Preparando…";
+  $("vision-setup-message").textContent = "Creando y verificando las carpetas locales de Vision…";
+  try {
+    const response = await api("/api/v1/vision/setup/prepare", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.message || "No se pudieron preparar las carpetas.");
+    renderVisionSetup(payload.setup);
+    $("vision-setup-message").textContent = "Carpetas creadas y verificadas. No se descargó ni ejecutó ningún programa.";
+    await refreshVisionRuntime();
+  } catch (error) {
+    $("vision-setup-message").textContent = error.message || "Falló la preparación de Vision.";
+  } finally {
+    button.disabled = false;
+    button.textContent = "Preparar carpetas";
+  }
+}
 async function refreshVisionRuntime() {
   const button = $("vision-refresh");
   if (!state.token) {
@@ -602,15 +641,18 @@ async function refreshVisionRuntime() {
   button.textContent = "Comprobando…";
   $("vision-message").textContent = "Consultando runtime y biblioteca local…";
   try {
-    const [runtimeResponse, backendResponse] = await Promise.all([
+    const [runtimeResponse, backendResponse, setupResponse] = await Promise.all([
       api("/api/v1/vision/runtime", { cache: "no-store" }),
-      api("/api/v1/vision/backend", { cache: "no-store" })
+      api("/api/v1/vision/backend", { cache: "no-store" }),
+      api("/api/v1/vision/setup", { cache: "no-store" })
     ]);
-    const [runtimePayload, backendPayload] = await Promise.all([
-      runtimeResponse.json(), backendResponse.json()
+    const [runtimePayload, backendPayload, setupPayload] = await Promise.all([
+      runtimeResponse.json(), backendResponse.json(), setupResponse.json()
     ]);
     if (!runtimeResponse.ok) throw new Error(runtimePayload.error?.message || "No se pudo consultar Vision.");
     if (!backendResponse.ok) throw new Error(backendPayload.error?.message || "No se pudo consultar el motor administrado.");
+    if (!setupResponse.ok) throw new Error(setupPayload.error?.message || "No se pudo consultar la preparación de Vision.");
+    renderVisionSetup(setupPayload.setup);
     renderVisionRuntime(runtimePayload.runtime, runtimePayload.generation_available, runtimePayload.note);
     renderVisionBackend(backendPayload.backend);
     const modelSelect = $("vision-model-select");
@@ -651,6 +693,7 @@ $("vision-toggle").addEventListener("click", () => {
 $("close-vision").addEventListener("click", () => $("vision-panel").classList.add("hidden"));
 $("vision-refresh").addEventListener("click", refreshVisionRuntime);
 $("vision-job-refresh").addEventListener("click", refreshVisionJob);
+$("vision-prepare-folders").addEventListener("click", prepareVisionFolders);
 $("vision-job-cancel").addEventListener("click", cancelVisionJob);
 
 $("library-toggle").addEventListener("click", () => {
