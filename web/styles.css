@@ -186,3 +186,5 @@
 .device-actions button:disabled { opacity:.45; cursor:not-allowed; }
 \n.web-search-toggle{display:flex;align-items:center;gap:8px;padding:4px 2px;color:var(--muted);font-size:13px}.web-search-toggle input{accent-color:var(--accent)}.web-sources{display:grid;gap:5px;margin-top:12px;padding-top:9px;border-top:1px solid var(--border);font-size:12px}.web-sources a{color:var(--accent);overflow-wrap:anywhere}\n
 .web-source-item{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.web-source-item button{flex:0 0 auto}
+
+.web-search-toggle span{font-size:11px;opacity:.75}
