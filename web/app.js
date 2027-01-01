@@ -1359,6 +1359,26 @@ window.addEventListener("pywebviewready", () => {
       setMessage(error.message || "No se pudo preparar el plan.");
     } finally { planButton.disabled = false; }
   });
+  $("media-install-assistant").addEventListener("click", async () => {
+    const setupButton = $("media-install-assistant");
+    const reportHost = $("media-workflow-report");
+    if (!window.pywebview?.api?.launch_media_setup) {
+      reportHost.textContent = "El asistente de Windows está incluido en la aplicación de escritorio NEXORA AI. Abre NEXORA en Windows para ejecutar el diagnóstico local.";
+      setMessage("El asistente de instalación requiere la aplicación de escritorio Windows.");
+      return;
+    }
+    if (!window.confirm("NEXORA abrirá PowerShell para ejecutar un diagnóstico de solo lectura. No instalará ni descargará nada. ¿Continuar?")) return;
+    setupButton.disabled = true;
+    try {
+      const result = await window.pywebview.api.launch_media_setup();
+      if (!result?.ok) throw new Error(result?.error || "No se pudo abrir el asistente.");
+      reportHost.textContent = "Asistente abierto en una ventana de PowerShell. Sigue las instrucciones y revisa la página oficial antes de descargar o instalar ComfyUI.";
+      setMessage("Asistente de Windows abierto. No se han realizado instalaciones.");
+    } catch (error) {
+      reportHost.textContent = error.message || "No se pudo abrir el asistente.";
+      setMessage(error.message || "No se pudo abrir el asistente.");
+    } finally { setupButton.disabled = false; }
+  });
   const panel = button.closest("details");
   panel?.addEventListener("toggle", async () => {
     if (!panel.open || !state.token) return;
