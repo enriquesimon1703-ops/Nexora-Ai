@@ -1,6 +1,6 @@
 # NEXORA device pairing protocol — implementation contract
 
-**Status: specification only.** This document narrows the design in [DEVICE_PAIRING.md](./DEVICE_PAIRING.md) into implementation requirements. It does not enable remote access. No relay, cryptographic handshake, device registry, or phone pairing flow is implemented by this document.
+**Status: protocol specification plus local registry groundwork.** This document narrows the design in [DEVICE_PAIRING.md](./DEVICE_PAIRING.md) into implementation requirements. A local SQLite registry now persists verified-device metadata and revocation state, but it is not connected to a pairing flow and cannot verify a cryptographic handshake. No relay, cryptographic handshake, or phone pairing flow is implemented. Remote access remains disabled.
 
 ## 1. Security boundary
 
