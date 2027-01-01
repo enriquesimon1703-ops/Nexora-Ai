@@ -367,152 +367,6 @@ class NexoraHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(raw)
             return
-        if path == "/api/v1/media/collections":
-            payload = self._read_json(max_bytes=4096)
-            if payload is None:
-                return
-            try:
-                collection = self.server.store.create_media_collection(payload.get("name"))
-            except ValueError as exc:
-                self._send(400, {"error": {"code": "INVALID_MEDIA_COLLECTION", "message": str(exc)}}, self._cors_headers)
-                return
-            self._send(201, {"collection": collection}, self._cors_headers)
-            return
-        edit_prefix = "/api/v1/media/library/"
-        if path.startswith(edit_prefix) and path.endswith("/edit"):
-            asset_id = path[len(edit_prefix):-len("/edit")].strip("/")
-            if not asset_id or "/" in asset_id:
-                self._send(400, {"error": {"code": "INVALID_MEDIA_ASSET_ID", "message": "ID de archivo no válido."}}, self._cors_headers)
-                return
-            payload = self._read_json(max_bytes=8192)
-            if payload is None:
-                return
-            original = self.server.store.get_media_asset(asset_id)
-            if not original:
-                self._send(404, {"error": {"code": "MEDIA_ASSET_NOT_FOUND", "message": "No se encontró el archivo."}}, self._cors_headers)
-                return
-            if original.get("kind") != "image":
-                self._send(415, {"error": {"code": "IMAGE_EDIT_ONLY", "message": "El editor actual trabaja con imágenes, no con vídeos."}}, self._cors_headers)
-                return
-            try:
-                source_path = _media_asset_path(self.server.store, original)
-                raw = source_path.read_bytes()
-                if len(raw) != original["size"] or len(raw) > image_editor.MAX_INPUT_BYTES:
-                    raise ValueError("El archivo no supera la validación de tamaño.")
-                edited, mime_type, extension = image_editor.edit_image(
-                    raw, width=payload.get("width"), height=payload.get("height"),
-                    rotation=payload.get("rotation", 0),
-                    output_format=payload.get("format", "png"),
-                    quality=payload.get("quality", 90)
-                )
-                new_id = str(uuid.uuid4())
-                filename = new_id + (".jpg" if extension == "jpeg" else "." + extension)
-                root = (self.server.store.db_path.parent / "media_library").resolve()
-                folder = (root / "image").resolve()
-                if folder.parent != root:
-                    raise OSError("Ruta de biblioteca no válida.")
-                folder.mkdir(parents=True, exist_ok=True)
-                target = (folder / filename).resolve()
-                if target.parent != folder:
-                    raise OSError("Ruta de archivo no válida.")
-                temporary = folder / (new_id + ".tmp")
-                with temporary.open("xb") as stream:
-                    stream.write(edited)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                os.replace(temporary, target)
-                try:
-                    result_asset = self.server.store.save_media_asset(
-                        new_id, original["job_id"], "image",
-                        original["prompt"] + " · Edición local",
-                        filename, mime_type, len(edited)
-                    )
-                except Exception:
-                    target.unlink(missing_ok=True)
-                    raise
-            except image_editor.ImageEditError as exc:
-                self._send(400, {"error": {"code": "INVALID_IMAGE_EDIT", "message": str(exc)}}, self._cors_headers)
-                return
-            except (OSError, ValueError):
-                self._send(500, {"error": {"code": "IMAGE_EDIT_FAILED", "message": "No se pudo crear una copia editada en la biblioteca."}}, self._cors_headers)
-                return
-            self._send(201, {"asset": result_asset, "original_preserved": True}, self._cors_headers)
-            return
-        metadata_prefix = "/api/v1/media/library/"
-        if path.startswith(metadata_prefix) and path.endswith("/metadata"):
-            asset_id = path[len(metadata_prefix):-len("/metadata")].strip("/")
-            if not asset_id or "/" in asset_id:
-                self._send(400, {"error": {"code": "INVALID_MEDIA_ASSET_ID", "message": "ID de archivo no válido."}}, self._cors_headers)
-                return
-            payload = self._read_json(max_bytes=8192)
-            if payload is None:
-                return
-            try:
-                asset = self.server.store.update_media_asset_metadata(
-                    asset_id, payload.get("is_favorite"), payload.get("tags"), payload.get("collection_ids")
-                )
-            except ValueError as exc:
-                self._send(400, {"error": {"code": "INVALID_MEDIA_METADATA", "message": str(exc)}}, self._cors_headers)
-                return
-            if asset is None:
-                self._send(404, {"error": {"code": "MEDIA_ASSET_NOT_FOUND", "message": "No se encontró el archivo."}}, self._cors_headers)
-                return
-            self._send(200, {"asset": asset}, self._cors_headers)
-            return
-        media_import_prefix = "/api/v1/media/jobs/"
-        if path.startswith(media_import_prefix) and path.endswith("/import"):
-            job_id = path[len(media_import_prefix):-len("/import")].strip("/")
-            if not job_id or "/" in job_id:
-                self._send(400, {"error": {"code": "INVALID_MEDIA_JOB_ID", "message": "ID de generación no válido."}}, self._cors_headers)
-                return
-            payload = self._read_json(max_bytes=4096)
-            if payload is None:
-                return
-            output_index = payload.get("output_index")
-            if not isinstance(output_index, int) or isinstance(output_index, bool) or not 0 <= output_index < 100:
-                self._send(400, {"error": {"code": "INVALID_MEDIA_OUTPUT_INDEX", "message": "Selecciona un archivo de salida válido."}}, self._cors_headers)
-                return
-            job = self.server.store.get_media_job(job_id)
-            if not job or job.get("status") != "completed":
-                self._send(409, {"error": {"code": "MEDIA_JOB_NOT_COMPLETED", "message": "La generación debe estar completada y guardada en el historial."}}, self._cors_headers)
-                return
-            try:
-                raw, mime_type, _original_name = multimedia.fetch_output(job_id, output_index)
-                extension_by_mime = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",
-                                     "image/gif": ".gif", "video/mp4": ".mp4", "video/webm": ".webm"}
-                if mime_type not in extension_by_mime or (job["kind"] == "image") != mime_type.startswith("image/"):
-                    raise multimedia.MediaEngineError("El formato no coincide con el tipo de generación.")
-                asset_id = str(uuid.uuid4())
-                filename = asset_id + extension_by_mime[mime_type]
-                root = (self.server.store.db_path.parent / "media_library").resolve()
-                folder = (root / job["kind"]).resolve()
-                if folder.parent != root:
-                    raise OSError("Ruta de biblioteca no válida.")
-                folder.mkdir(parents=True, exist_ok=True)
-                target = (folder / filename).resolve()
-                if target.parent != folder:
-                    raise OSError("Ruta de archivo no válida.")
-                temporary = folder / (asset_id + ".tmp")
-                with temporary.open("xb") as stream:
-                    stream.write(raw)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                os.replace(temporary, target)
-                try:
-                    asset = self.server.store.save_media_asset(
-                        asset_id, job_id, job["kind"], job["prompt"], filename, mime_type, len(raw)
-                    )
-                except Exception:
-                    target.unlink(missing_ok=True)
-                    raise
-            except multimedia.MediaEngineError as exc:
-                self._send(400, {"error": {"code": "MEDIA_IMPORT_FAILED", "message": str(exc)}}, self._cors_headers)
-                return
-            except (OSError, ValueError):
-                self._send(500, {"error": {"code": "MEDIA_LIBRARY_WRITE_FAILED", "message": "No se pudo guardar el archivo en la biblioteca local."}}, self._cors_headers)
-                return
-            self._send(201, {"asset": asset}, self._cors_headers)
-            return
         if path == "/api/v1/media/jobs":
             self._send(200, {"jobs": self.server.store.list_media_jobs(50)}, self._cors_headers)
             return
@@ -681,6 +535,152 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if not self._authorized():
             return
         path = urlparse(self.path).path
+        if path == "/api/v1/media/collections":
+            payload = self._read_json(max_bytes=4096)
+            if payload is None:
+                return
+            try:
+                collection = self.server.store.create_media_collection(payload.get("name"))
+            except ValueError as exc:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_COLLECTION", "message": str(exc)}}, self._cors_headers)
+                return
+            self._send(201, {"collection": collection}, self._cors_headers)
+            return
+        edit_prefix = "/api/v1/media/library/"
+        if path.startswith(edit_prefix) and path.endswith("/edit"):
+            asset_id = path[len(edit_prefix):-len("/edit")].strip("/")
+            if not asset_id or "/" in asset_id:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_ASSET_ID", "message": "ID de archivo no válido."}}, self._cors_headers)
+                return
+            payload = self._read_json(max_bytes=8192)
+            if payload is None:
+                return
+            original = self.server.store.get_media_asset(asset_id)
+            if not original:
+                self._send(404, {"error": {"code": "MEDIA_ASSET_NOT_FOUND", "message": "No se encontró el archivo."}}, self._cors_headers)
+                return
+            if original.get("kind") != "image":
+                self._send(415, {"error": {"code": "IMAGE_EDIT_ONLY", "message": "El editor actual trabaja con imágenes, no con vídeos."}}, self._cors_headers)
+                return
+            try:
+                source_path = _media_asset_path(self.server.store, original)
+                raw = source_path.read_bytes()
+                if len(raw) != original["size"] or len(raw) > image_editor.MAX_INPUT_BYTES:
+                    raise ValueError("El archivo no supera la validación de tamaño.")
+                edited, mime_type, extension = image_editor.edit_image(
+                    raw, width=payload.get("width"), height=payload.get("height"),
+                    rotation=payload.get("rotation", 0),
+                    output_format=payload.get("format", "png"),
+                    quality=payload.get("quality", 90)
+                )
+                new_id = str(uuid.uuid4())
+                filename = new_id + (".jpg" if extension == "jpeg" else "." + extension)
+                root = (self.server.store.db_path.parent / "media_library").resolve()
+                folder = (root / "image").resolve()
+                if folder.parent != root:
+                    raise OSError("Ruta de biblioteca no válida.")
+                folder.mkdir(parents=True, exist_ok=True)
+                target = (folder / filename).resolve()
+                if target.parent != folder:
+                    raise OSError("Ruta de archivo no válida.")
+                temporary = folder / (new_id + ".tmp")
+                with temporary.open("xb") as stream:
+                    stream.write(edited)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, target)
+                try:
+                    result_asset = self.server.store.save_media_asset(
+                        new_id, original["job_id"], "image",
+                        original["prompt"] + " · Edición local",
+                        filename, mime_type, len(edited)
+                    )
+                except Exception:
+                    target.unlink(missing_ok=True)
+                    raise
+            except image_editor.ImageEditError as exc:
+                self._send(400, {"error": {"code": "INVALID_IMAGE_EDIT", "message": str(exc)}}, self._cors_headers)
+                return
+            except (OSError, ValueError):
+                self._send(500, {"error": {"code": "IMAGE_EDIT_FAILED", "message": "No se pudo crear una copia editada en la biblioteca."}}, self._cors_headers)
+                return
+            self._send(201, {"asset": result_asset, "original_preserved": True}, self._cors_headers)
+            return
+        metadata_prefix = "/api/v1/media/library/"
+        if path.startswith(metadata_prefix) and path.endswith("/metadata"):
+            asset_id = path[len(metadata_prefix):-len("/metadata")].strip("/")
+            if not asset_id or "/" in asset_id:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_ASSET_ID", "message": "ID de archivo no válido."}}, self._cors_headers)
+                return
+            payload = self._read_json(max_bytes=8192)
+            if payload is None:
+                return
+            try:
+                asset = self.server.store.update_media_asset_metadata(
+                    asset_id, payload.get("is_favorite"), payload.get("tags"), payload.get("collection_ids")
+                )
+            except ValueError as exc:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_METADATA", "message": str(exc)}}, self._cors_headers)
+                return
+            if asset is None:
+                self._send(404, {"error": {"code": "MEDIA_ASSET_NOT_FOUND", "message": "No se encontró el archivo."}}, self._cors_headers)
+                return
+            self._send(200, {"asset": asset}, self._cors_headers)
+            return
+        media_import_prefix = "/api/v1/media/jobs/"
+        if path.startswith(media_import_prefix) and path.endswith("/import"):
+            job_id = path[len(media_import_prefix):-len("/import")].strip("/")
+            if not job_id or "/" in job_id:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_JOB_ID", "message": "ID de generación no válido."}}, self._cors_headers)
+                return
+            payload = self._read_json(max_bytes=4096)
+            if payload is None:
+                return
+            output_index = payload.get("output_index")
+            if not isinstance(output_index, int) or isinstance(output_index, bool) or not 0 <= output_index < 100:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_OUTPUT_INDEX", "message": "Selecciona un archivo de salida válido."}}, self._cors_headers)
+                return
+            job = self.server.store.get_media_job(job_id)
+            if not job or job.get("status") != "completed":
+                self._send(409, {"error": {"code": "MEDIA_JOB_NOT_COMPLETED", "message": "La generación debe estar completada y guardada en el historial."}}, self._cors_headers)
+                return
+            try:
+                raw, mime_type, _original_name = multimedia.fetch_output(job_id, output_index)
+                extension_by_mime = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",
+                                     "image/gif": ".gif", "video/mp4": ".mp4", "video/webm": ".webm"}
+                if mime_type not in extension_by_mime or (job["kind"] == "image") != mime_type.startswith("image/"):
+                    raise multimedia.MediaEngineError("El formato no coincide con el tipo de generación.")
+                asset_id = str(uuid.uuid4())
+                filename = asset_id + extension_by_mime[mime_type]
+                root = (self.server.store.db_path.parent / "media_library").resolve()
+                folder = (root / job["kind"]).resolve()
+                if folder.parent != root:
+                    raise OSError("Ruta de biblioteca no válida.")
+                folder.mkdir(parents=True, exist_ok=True)
+                target = (folder / filename).resolve()
+                if target.parent != folder:
+                    raise OSError("Ruta de archivo no válida.")
+                temporary = folder / (asset_id + ".tmp")
+                with temporary.open("xb") as stream:
+                    stream.write(raw)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, target)
+                try:
+                    asset = self.server.store.save_media_asset(
+                        asset_id, job_id, job["kind"], job["prompt"], filename, mime_type, len(raw)
+                    )
+                except Exception:
+                    target.unlink(missing_ok=True)
+                    raise
+            except multimedia.MediaEngineError as exc:
+                self._send(400, {"error": {"code": "MEDIA_IMPORT_FAILED", "message": str(exc)}}, self._cors_headers)
+                return
+            except (OSError, ValueError):
+                self._send(500, {"error": {"code": "MEDIA_LIBRARY_WRITE_FAILED", "message": "No se pudo guardar el archivo en la biblioteca local."}}, self._cors_headers)
+                return
+            self._send(201, {"asset": asset}, self._cors_headers)
+            return
         conversation_prefix = "/api/v1/conversations/"
         if path.startswith(conversation_prefix) and path.endswith("/rename"):
             conversation_id = path[len(conversation_prefix):-len("/rename")].strip("/")
