@@ -13,7 +13,7 @@ Optional environment variable: `NEXORA_COMFYUI_URL`. The first release intention
 
 ## Workflow preflight compatibility
 
-The local dependency check also reads ComfyUI's `/object_info/{class_type}` schema for each node type and compares its declared required inputs with the supplied API workflow. It reports missing required inputs (including the affected workflow node IDs) separately from node availability. The setup planner marks these cases as required workflow edits instead of declaring the workflow ready to test.
+The local dependency check also reads ComfyUI's `/object_info/{class_type}` schema for each node type and compares its declared required inputs with the supplied API workflow. It reports missing required inputs (including the affected workflow node IDs) separately from node availability. If ComfyUI does not expose a verifiable required-input schema, the result remains unknown and the setup planner requests manual review; it does not mark the workflow ready to test. Missing required inputs are marked as workflow edits.
 
 This is a static preflight only: it does not validate every widget value, linked data type, custom-node version, model architecture, GPU memory requirement, or successful render. A workflow with all visible required inputs present must still be tested in ComfyUI before relying on it.
 
