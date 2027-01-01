@@ -7,7 +7,7 @@ name = "nexora-ai-core"
 version = "0.3.0"
 description = "Local-first service foundation for NEXORA AI"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["Pillow>=10.4,<13"]
 
 [project.optional-dependencies]
 local-model = ["llama-cpp-python>=0.3.8"]
