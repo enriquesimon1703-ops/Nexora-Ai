@@ -122,6 +122,62 @@ class MultimediaBridgeTests(unittest.TestCase):
                 "1": {"class_type": "CLIPTextEncode", "inputs": {"text": "no placeholder"}}
             })
 
+    def test_setup_plan_is_read_only_and_flags_missing_dependencies(self):
+        workflow = {
+            "1": {"class_type": "CheckpointLoaderSimple", "inputs": {
+                "ckpt_name": "missing.safetensors"
+            }},
+            "2": {"class_type": "VHS_VideoCombine", "inputs": {"frame_rate": 24}},
+            "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}"}}
+        }
+        dependencies = {
+            "available": True,
+            "models": [{"value": "missing.safetensors", "status": "missing_or_unverified",
+                        "detail": "No aparece en el catálogo."}],
+            "nodes": [
+                {"class_type": "CheckpointLoaderSimple", "status": "available"},
+                {"class_type": "VHS_VideoCombine", "status": "unknown"},
+                {"class_type": "CLIPTextEncode", "status": "available"}
+            ],
+            "summary": {"models_found": 0, "models_unverified": 1,
+                        "nodes_found": 2, "nodes_unverified": 1}
+        }
+        with patch.object(multimedia, "check_workflow_dependencies", return_value=dependencies):
+            plan = multimedia.build_media_setup_plan("video", workflow)
+        self.assertTrue(plan["read_only"])
+        self.assertFalse(plan["installation_performed"])
+        self.assertEqual(plan["status"], "setup_required")
+        self.assertTrue(any("missing.safetensors" in step["title"] for step in plan["steps"]))
+        self.assertTrue(any("VHS_VideoCombine" in step["title"] for step in plan["steps"]))
+
+    def test_setup_plan_marks_ready_only_when_all_visible_dependencies_are_confirmed(self):
+        workflow = {
+            "1": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}"}}
+        }
+        dependencies = {
+            "available": True, "models": [],
+            "nodes": [{"class_type": "CLIPTextEncode", "status": "available"}],
+            "summary": {"models_found": 0, "models_unverified": 0,
+                        "nodes_found": 1, "nodes_unverified": 0}
+        }
+        with patch.object(multimedia, "check_workflow_dependencies", return_value=dependencies):
+            plan = multimedia.build_media_setup_plan("image", workflow)
+        self.assertEqual(plan["status"], "ready_to_test")
+        self.assertFalse(plan["installation_performed"])
+        self.assertEqual(plan["steps"][-1]["id"], "validation")
+
+    def test_setup_plan_reports_comfyui_as_required_when_unavailable(self):
+        workflow = {
+            "1": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}"}}
+        }
+        dependencies = {"available": False, "models": [], "nodes": [],
+                        "message": "ComfyUI no disponible"}
+        with patch.object(multimedia, "check_workflow_dependencies", return_value=dependencies):
+            plan = multimedia.build_media_setup_plan("image", workflow)
+        self.assertEqual(plan["status"], "setup_required")
+        self.assertEqual(plan["steps"][0]["id"], "comfyui")
+        self.assertEqual(plan["steps"][0]["status"], "required")
+
     def test_submission_requires_prompt_placeholder(self):
         with patch.object(multimedia, "_request") as request:
             with self.assertRaises(multimedia.MediaEngineError):
