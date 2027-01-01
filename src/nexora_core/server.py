@@ -7,6 +7,8 @@ import hmac
 import json
 import os
 import time
+import uuid
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, quote, urlparse
@@ -44,6 +46,24 @@ def _memory_context(memories: list[dict[str, Any]]) -> str:
 
 def _json_bytes(value: dict[str, Any]) -> bytes:
     return json.dumps(value, ensure_ascii=False).encode("utf-8")
+
+
+
+def _media_asset_path(store: ConversationStore, asset: dict) -> Path:
+    """Resolve a library file using server-generated metadata and enforce containment."""
+    try:
+        uuid.UUID(asset["id"])
+    except (ValueError, TypeError, KeyError):
+        raise ValueError("Identificador de archivo no válido.") from None
+    filename = asset.get("filename")
+    if not isinstance(filename, str) or filename != asset["id"] + Path(filename).suffix:
+        raise ValueError("Nombre de archivo de biblioteca no válido.")
+    root = (store.db_path.parent / "media_library").resolve()
+    folder = (root / asset["kind"]).resolve()
+    target = (folder / filename).resolve()
+    if folder.parent != root or target.parent != folder:
+        raise ValueError("Ruta de archivo de biblioteca no válida.")
+    return target
 
 
 def _conversation_history(
@@ -222,6 +242,47 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if path == "/api/v1/media/presets":
             self._send(200, {"presets": self.server.store.list_media_presets()}, self._cors_headers)
             return
+        if path == "/api/v1/media/library":
+            query = parse_qs(urlparse(self.path).query)
+            kind = query.get("kind", [None])[0]
+            search = query.get("q", [""])[0]
+            if kind not in (None, "", "image", "video") or len(search) > 200:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_LIBRARY_QUERY", "message": "Filtro de biblioteca no válido."}}, self._cors_headers)
+                return
+            try:
+                limit = int(query.get("limit", ["50"])[0])
+            except ValueError:
+                limit = 50
+            assets = self.server.store.list_media_assets(kind or None, search, limit)
+            self._send(200, {"assets": assets}, self._cors_headers)
+            return
+        library_prefix = "/api/v1/media/library/"
+        if path.startswith(library_prefix) and path.endswith("/file"):
+            asset_id = path[len(library_prefix):-len("/file")].strip("/")
+            asset = self.server.store.get_media_asset(asset_id)
+            if not asset:
+                self._send(404, {"error": {"code": "MEDIA_ASSET_NOT_FOUND", "message": "No se encontró el archivo."}}, self._cors_headers)
+                return
+            try:
+                target = _media_asset_path(self.server.store, asset)
+                raw = target.read_bytes()
+                if len(raw) != asset["size"] or len(raw) > 100 * 1024 * 1024:
+                    raise OSError("Tamaño de archivo no coincide.")
+            except (OSError, ValueError):
+                self._send(404, {"error": {"code": "MEDIA_ASSET_FILE_MISSING", "message": "El archivo local no está disponible o no supera la validación."}}, self._cors_headers)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", asset["mime_type"])
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Content-Disposition", "inline; filename*=UTF-8''" + quote(asset["filename"]))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'none'; sandbox")
+            for key, value in self._cors_headers.items():
+                self.send_header(key, value)
+            self.end_headers()
+            self.wfile.write(raw)
+            return
         media_output_prefix = "/api/v1/media/jobs/"
         if path.startswith(media_output_prefix) and "/outputs/" in path:
             job_id, _, output_index = path[len(media_output_prefix):].partition("/outputs/")
@@ -244,8 +305,82 @@ class NexoraHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(raw)
             return
+        media_import_prefix = "/api/v1/media/jobs/"
+        if path.startswith(media_import_prefix) and path.endswith("/import"):
+            job_id = path[len(media_import_prefix):-len("/import")].strip("/")
+            if not job_id or "/" in job_id:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_JOB_ID", "message": "ID de generación no válido."}}, self._cors_headers)
+                return
+            payload = self._read_json(max_bytes=4096)
+            if payload is None:
+                return
+            output_index = payload.get("output_index")
+            if not isinstance(output_index, int) or isinstance(output_index, bool) or not 0 <= output_index < 100:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_OUTPUT_INDEX", "message": "Selecciona un archivo de salida válido."}}, self._cors_headers)
+                return
+            job = self.server.store.get_media_job(job_id)
+            if not job or job.get("status") != "completed":
+                self._send(409, {"error": {"code": "MEDIA_JOB_NOT_COMPLETED", "message": "La generación debe estar completada y guardada en el historial."}}, self._cors_headers)
+                return
+            try:
+                raw, mime_type, _original_name = multimedia.fetch_output(job_id, output_index)
+                extension_by_mime = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",
+                                     "image/gif": ".gif", "video/mp4": ".mp4", "video/webm": ".webm"}
+                if mime_type not in extension_by_mime or (job["kind"] == "image") != mime_type.startswith("image/"):
+                    raise multimedia.MediaEngineError("El formato no coincide con el tipo de generación.")
+                asset_id = str(uuid.uuid4())
+                filename = asset_id + extension_by_mime[mime_type]
+                root = (self.server.store.db_path.parent / "media_library").resolve()
+                folder = (root / job["kind"]).resolve()
+                if folder.parent != root:
+                    raise OSError("Ruta de biblioteca no válida.")
+                folder.mkdir(parents=True, exist_ok=True)
+                target = (folder / filename).resolve()
+                if target.parent != folder:
+                    raise OSError("Ruta de archivo no válida.")
+                temporary = folder / (asset_id + ".tmp")
+                with temporary.open("xb") as stream:
+                    stream.write(raw)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, target)
+                try:
+                    asset = self.server.store.save_media_asset(
+                        asset_id, job_id, job["kind"], job["prompt"], filename, mime_type, len(raw)
+                    )
+                except Exception:
+                    target.unlink(missing_ok=True)
+                    raise
+            except multimedia.MediaEngineError as exc:
+                self._send(400, {"error": {"code": "MEDIA_IMPORT_FAILED", "message": str(exc)}}, self._cors_headers)
+                return
+            except (OSError, ValueError):
+                self._send(500, {"error": {"code": "MEDIA_LIBRARY_WRITE_FAILED", "message": "No se pudo guardar el archivo en la biblioteca local."}}, self._cors_headers)
+                return
+            self._send(201, {"asset": asset}, self._cors_headers)
+            return
         if path == "/api/v1/media/jobs":
             self._send(200, {"jobs": self.server.store.list_media_jobs(50)}, self._cors_headers)
+            return
+        library_prefix = "/api/v1/media/library/"
+        if path.startswith(library_prefix):
+            asset_id = path[len(library_prefix):].strip("/")
+            if not asset_id or "/" in asset_id:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_ASSET_ID", "message": "ID de archivo no válido."}}, self._cors_headers)
+                return
+            asset = self.server.store.get_media_asset(asset_id)
+            if not asset:
+                self._send(404, {"error": {"code": "MEDIA_ASSET_NOT_FOUND", "message": "No se encontró el archivo."}}, self._cors_headers)
+                return
+            try:
+                target = _media_asset_path(self.server.store, asset)
+                if target.exists():
+                    target.unlink()
+            except (OSError, ValueError):
+                self._send(500, {"error": {"code": "MEDIA_ASSET_DELETE_FAILED", "message": "No se pudo eliminar el archivo local de forma segura."}}, self._cors_headers)
+                return
+            self.server.store.delete_media_asset(asset_id)
+            self._send(200, {"deleted": True, "id": asset_id}, self._cors_headers)
             return
         media_job_prefix = "/api/v1/media/jobs/"
         if path.startswith(media_job_prefix):
