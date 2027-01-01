@@ -38,6 +38,16 @@ class VisionBackendInventoryTests(unittest.TestCase):
         self.assertTrue(result["next_step"])
         self.assertFalse(result["generation_available"])
 
+    def test_inventory_detects_executable_inside_release_subfolder(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = Path(directory) / "vision" / "runtime" / "bin" / "Release"
+            runtime.mkdir(parents=True)
+            (runtime / "sd-cli.exe").write_bytes(b"placeholder")
+            result = inspect_backend(Path(directory))
+        self.assertTrue(result["backend_installed"])
+        self.assertEqual(result["backend_executable_relative_path"], "bin/Release/sd-cli.exe")
+        self.assertFalse(result["generation_available"])
+
     def test_inventory_ignores_symlinked_models_and_runtime(self):
         with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as outside:
             root = Path(directory) / "vision"
