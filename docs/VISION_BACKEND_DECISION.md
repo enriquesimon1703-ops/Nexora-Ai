@@ -67,6 +67,12 @@ Unit tests mock the child process and validate command construction, limits, out
 
 Upstream CLI reference: https://github.com/leejet/stable-diffusion.cpp/blob/master/examples/cli/README.md (current documentation describes `--seed` and the `-m`, `-p`, `-W`, `-H`, `--steps`, and `-o` interface).
 
+## Serialized job coordinator prototype
+
+The new `src/nexora_core/vision_jobs.py` module provides a thread-safe coordinator with a single active job slot. It reports queued/running/completed/failed/cancelled states, rejects a second simultaneous generation instead of silently queuing GPU work, signals cancellation to the owned runner, and permits the completed image bytes to be consumed once. Failure responses are deliberately generic so local paths and process details are not exposed.
+
+This coordinator is not connected to the HTTP API or UI yet. It does not persist generated media assets; that must be done by a later authenticated API layer after the real runtime has passed the Windows/Vulkan acceptance test. Its unit tests use an injected fake generator and therefore verify coordination behavior, not GPU generation.
+
 ## Current status
 
 - Backend candidate selected for investigation: stable-diffusion.cpp + Vulkan.
