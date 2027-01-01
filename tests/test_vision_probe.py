@@ -16,7 +16,7 @@ class VisionProbeTests(unittest.TestCase):
         exe.write_bytes(b"MZ" + b"placeholder")
         return exe
 
-    @patch("nexora_core.vision_probe.os.name", "nt")
+    @patch("nexora_core.vision_probe._is_windows", return_value=True)
     @patch("nexora_core.vision_probe.subprocess.run")
     def test_probe_runs_only_help_and_does_not_enable_generation(self, run):
         with tempfile.TemporaryDirectory() as directory:
