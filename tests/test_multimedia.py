@@ -199,6 +199,27 @@ class MultimediaBridgeTests(unittest.TestCase):
         self.assertFalse(plan["installation_performed"])
         self.assertEqual(plan["steps"][-1]["id"], "validation")
 
+    def test_setup_plan_blocks_ready_status_for_missing_required_node_inputs(self):
+        workflow = {
+            "1": {"class_type": "KSampler", "inputs": {"steps": 20, "text": "{{PROMPT}}"}}
+        }
+        dependencies = {
+            "available": True, "models": [],
+            "nodes": [{
+                "class_type": "KSampler", "status": "available",
+                "compatibility": "incompatible",
+                "missing_required_inputs": ["seed"],
+                "missing_by_node": {"1": ["seed"]}
+            }],
+            "summary": {"models_found": 0, "models_unverified": 0,
+                        "nodes_found": 1, "nodes_unverified": 0, "nodes_incompatible": 1}
+        }
+        with patch.object(multimedia, "check_workflow_dependencies", return_value=dependencies):
+            plan = multimedia.build_media_setup_plan("image", workflow)
+        self.assertEqual(plan["status"], "setup_required")
+        self.assertTrue(any("seed" in step["detail"] for step in plan["steps"]))
+        self.assertNotEqual(plan["steps"][-1]["id"], "validation")
+
     def test_setup_plan_reports_comfyui_as_required_when_unavailable(self):
         workflow = {
             "1": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}"}}
