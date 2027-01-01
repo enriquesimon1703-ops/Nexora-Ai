@@ -602,6 +602,34 @@ function renderVisionSetup(setup) {
     $("vision-setup-folders").append(item);
   }
 }
+async function probeVisionRuntime() {
+  const button = $("vision-probe-runtime");
+  if (!state.token) {
+    $("vision-probe-message").textContent = "Conecta NEXORA Core para comprobar el motor.";
+    return;
+  }
+  button.disabled = true;
+  button.textContent = "Comprobando…";
+  $("vision-probe-message").textContent = "Ejecutando únicamente sd-cli.exe --help. No se cargarán modelos ni se generarán imágenes.";
+  try {
+    const response = await api("/api/v1/vision/backend/probe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.message || "No se pudo comprobar el motor.");
+    const probe = payload.probe;
+    $("vision-probe-message").textContent =
+      "Respuesta correcta. DGL: " + (probe.dgl_mode_detected ? "detectado" : "no detectado") +
+      ". Vulkan: no confirmado. Generación: desactivada hasta la prueba real.";
+  } catch (error) {
+    $("vision-probe-message").textContent = error.message || "Falló la comprobación del motor.";
+  } finally {
+    button.disabled = false;
+    button.textContent = "Probar motor";
+  }
+}
 async function prepareVisionFolders() {
   const button = $("vision-prepare-folders");
   if (!state.token) {
@@ -694,6 +722,7 @@ $("close-vision").addEventListener("click", () => $("vision-panel").classList.ad
 $("vision-refresh").addEventListener("click", refreshVisionRuntime);
 $("vision-job-refresh").addEventListener("click", refreshVisionJob);
 $("vision-prepare-folders").addEventListener("click", prepareVisionFolders);
+$("vision-probe-runtime").addEventListener("click", probeVisionRuntime);
 $("vision-job-cancel").addEventListener("click", cancelVisionJob);
 
 $("library-toggle").addEventListener("click", () => {
