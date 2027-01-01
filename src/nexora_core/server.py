@@ -442,6 +442,17 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 return
             self._send(201, {"conversation": self.server.store.create(title)}, self._cors_headers)
             return
+        if path == "/api/v1/media/setup/plan":
+            payload = self._read_json(max_bytes=2 * 1024 * 1024 + 16 * 1024)
+            if payload is None:
+                return
+            try:
+                plan = multimedia.build_media_setup_plan(payload.get("kind"), payload.get("workflow"))
+            except multimedia.MediaEngineError as exc:
+                self._send(400, {"error": {"code": "MEDIA_SETUP_PLAN_FAILED", "message": str(exc)}}, self._cors_headers)
+                return
+            self._send(200, {"setup_plan": plan}, self._cors_headers)
+            return
         if path == "/api/v1/media/dependencies/check":
             payload = self._read_json(max_bytes=2 * 1024 * 1024 + 16 * 1024)
             if payload is None:
