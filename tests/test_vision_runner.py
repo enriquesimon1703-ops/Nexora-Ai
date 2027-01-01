@@ -18,11 +18,13 @@ from nexora_core.vision_runner import (
 
 
 class VisionRunnerTests(unittest.TestCase):
+    CAPABILITIES = {"option_tokens": ["-m", "-p", "-W", "-H", "-o", "-n", "--steps", "--seed"]}
+
     def test_command_uses_fixed_argument_list_and_no_shell_string(self):
         command = build_generation_command(
             Path("sd-cli.exe"), Path("model.safetensors"), Path("output.png"),
             'a peaceful landscape; "sunset"', negative_prompt="blur",
-            width=768, height=512, steps=24, seed=123,
+            width=768, height=512, steps=24, seed=123,\n            capabilities=self.CAPABILITIES,
         )
         self.assertIsInstance(command, list)
         self.assertEqual(command[0], "sd-cli.exe")
@@ -44,7 +46,7 @@ class VisionRunnerTests(unittest.TestCase):
             with self.subTest(kwargs=kwargs), self.assertRaises(VisionGenerationError):
                 build_generation_command(
                     Path("sd-cli.exe"), Path("model.safetensors"),
-                    Path("output.png"), kwargs.pop("prompt", "landscape"), **kwargs
+                    Path("output.png"), kwargs.pop("prompt", "landscape"),\n                    capabilities=self.CAPABILITIES, **kwargs
                 )
 
     def test_generate_image_runs_managed_executable_and_returns_validated_png(self):
