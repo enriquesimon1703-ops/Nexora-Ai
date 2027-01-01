@@ -61,11 +61,11 @@ The inventory is read-only: it does not execute the binary, load model weights, 
 
 ## CLI adapter prototype
 
-The repository now contains `src/nexora_core/vision_runner.py`, a first managed-process adapter based on the upstream CLI form (`sd-cli.exe -m MODEL -p PROMPT -W WIDTH -H HEIGHT --steps N -o OUTPUT`). It uses an argument array with `shell=False`, bounded prompt/dimensions/steps/seed, a 15-minute timeout, NEXORA-managed input/output folders, and image validation before returning bytes. Model inventory entries expose a relative path so a future UI can select nested files without accepting arbitrary paths.
+The repository now contains `src/nexora_core/vision_runner.py`, a first managed-process adapter based on the upstream CLI form (`sd-cli.exe -m MODEL -p PROMPT -W WIDTH -H HEIGHT --steps N --seed SEED -o OUTPUT`). The seed flag follows the current upstream CLI documentation. It uses an argument array with `shell=False`, bounded prompt/dimensions/steps/seed, a 15-minute timeout, NEXORA-managed input/output folders, and image validation before returning bytes. Model inventory entries expose a relative path so a future UI can select nested files without accepting arbitrary paths.
 
 Unit tests mock the child process and validate command construction, limits, output verification, and path traversal rejection. This is **not yet an enabled generation feature**: the API and UI do not launch it, no executable or model weights are packaged, and the real RX 7900 XTX/Vulkan acceptance test remains mandatory.
 
-Upstream CLI reference: https://github.com/leejet/stable-diffusion.cpp/blob/master/examples/cli/README.md
+Upstream CLI reference: https://github.com/leejet/stable-diffusion.cpp/blob/master/examples/cli/README.md (current documentation describes `--seed` and the `-m`, `-p`, `-W`, `-H`, `--steps`, and `-o` interface).
 
 ## Current status
 
