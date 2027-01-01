@@ -1249,15 +1249,9 @@ window.addEventListener("pywebviewready", () => {
     reportHost.textContent = "Consultando catálogos locales de ComfyUI…";
     try {
       const workflow = await readSelectedWorkflow();
-      const inspectedResponse = await api("/api/v1/media/workflows/inspect", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: $("media-kind").value, workflow })
-      });
-      const inspectedData = await inspectedResponse.json();
-      if (!inspectedResponse.ok) throw new Error(inspectedData.error?.message || "No se pudo analizar el workflow.");
       const response = await api("/api/v1/media/dependencies/check", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ inspection: inspectedData.inspection })
+        body: JSON.stringify({ kind: $("media-kind").value, workflow })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error?.message || "No se pudieron comprobar las dependencias.");
