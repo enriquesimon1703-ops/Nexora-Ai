@@ -8,14 +8,13 @@ from nexora_core.desktop_authorization import (
     DesktopAuthorizationGate,
 )
 from nexora_core.relay_sessions import InMemoryRelaySessionRegistry
+from nexora_core.storage import ConversationStore
 
 
 class DesktopAuthorizationGateTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
-        self.store = __import__("nexora_core.storage", fromlist=["ConversationStore"]).ConversationStore(
-            Path(self.temp_dir.name) / "nexora.sqlite3"
-        )
+        self.store = ConversationStore(Path(self.temp_dir.name) / "nexora.sqlite3")
         self.now = datetime(2027, 1, 1, tzinfo=timezone.utc)
         self.device_id = "4b3d3e2a-6f7a-4c5d-8e9f-0123456789ab"
         self.store.register_paired_device(self.device_id, "NEXORA phone", "a" * 64)
