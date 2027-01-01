@@ -15,6 +15,7 @@ from .model import LlamaCppProvider, configure_provider
 from .server import build_server
 from .storage import default_data_dir
 from .system_metrics import get_system_metrics
+from .relay import RelayConfig, RelayConnector
 
 
 
@@ -276,6 +277,19 @@ class DesktopBridge:
     def get_system_metrics(self) -> dict:
         """Return measured local CPU/RAM metrics without guessing GPU usage."""
         return get_system_metrics()
+
+    def get_remote_connection_status(self) -> dict:
+        """Expose relay readiness without ever initiating remote networking."""
+        try:
+            return RelayConnector(RelayConfig.from_env()).start()
+        except ValueError:
+            return {
+                "state": "invalid_configuration",
+                "requested": False,
+                "configured": False,
+                "network_started": False,
+                "reason": "La configuración del relay no es válida; la conexión remota permanece bloqueada.",
+            }
 
     def get_model_info(self) -> dict:
         provider = getattr(self.core, "model_provider", None)
