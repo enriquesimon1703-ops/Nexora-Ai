@@ -100,7 +100,7 @@ class MultimediaBridgeTests(unittest.TestCase):
             }},
             "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}"}}
         }
-        with patch.object(multimedia, "engine_status", return_value={"available": True}), \\
+        with patch.object(multimedia, "engine_status", return_value={"available": True}), \
              patch.object(multimedia, "_request_json", side_effect=[
                  ["base.safetensors"],
                  {"CheckpointLoaderSimple": {"input": {}}},
@@ -120,7 +120,7 @@ class MultimediaBridgeTests(unittest.TestCase):
                 "required": {"steps": ["INT", {}], "seed": ["INT", {}]}
             }}},
         }
-        with patch.object(multimedia, "engine_status", return_value={"available": True}), \\
+        with patch.object(multimedia, "engine_status", return_value={"available": True}), \
              patch.object(multimedia, "_request_json", side_effect=lambda path: schemas[path]):
             result = multimedia.check_workflow_dependencies("image", workflow)
         sampler = next(node for node in result["nodes"] if node["class_type"] == "KSampler")
@@ -135,7 +135,7 @@ class MultimediaBridgeTests(unittest.TestCase):
             "2": {"class_type": "CustomModelLoader", "inputs": {"custom_model": "mystery.bin"}},
             "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}"}}
         }
-        with patch.object(multimedia, "engine_status", return_value={"available": True}), \\
+        with patch.object(multimedia, "engine_status", return_value={"available": True}), \
              patch.object(multimedia, "_request_json", side_effect=[
                  ["available.safetensors"], {}, {}, {}
              ]):
