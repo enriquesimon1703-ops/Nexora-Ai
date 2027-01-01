@@ -35,7 +35,7 @@ class VisionProbeTests(unittest.TestCase):
         self.assertFalse(kwargs["shell"])
         self.assertLessEqual(kwargs["timeout"], 10)
 
-    @patch("nexora_core.vision_probe.os.name", "nt")
+    @patch("nexora_core.vision_probe._is_windows", return_value=True)
     def test_rejects_non_pe_file(self):
         with tempfile.TemporaryDirectory() as directory:
             exe = self._setup_exe(Path(directory))
@@ -43,7 +43,7 @@ class VisionProbeTests(unittest.TestCase):
             with self.assertRaises(VisionProbeError):
                 probe_runtime(Path(directory))
 
-    @patch("nexora_core.vision_probe.os.name", "nt")
+    @patch("nexora_core.vision_probe._is_windows", return_value=True)
     @patch("nexora_core.vision_probe.subprocess.run")
     def test_reports_missing_runtime_without_running_process(self, run):
         with tempfile.TemporaryDirectory() as directory:
