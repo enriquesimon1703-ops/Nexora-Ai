@@ -147,6 +147,47 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIsNone(self.server.store.get_media_asset(asset["id"]))
 
+    def test_image_edit_api_creates_new_asset_and_preserves_original(self):
+        import io
+        from pathlib import Path
+        from PIL import Image
+        asset_id = "4f64e92d-a9c0-4f1f-9c0d-0a2e6b20f2f8"
+        buffer = io.BytesIO()
+        Image.new("RGB", (320, 200), "navy").save(buffer, format="PNG")
+        raw = buffer.getvalue()
+        self.server.store.save_media_asset(asset_id, "job_123", "image", "Test image",
+                                           asset_id + ".png", "image/png", len(raw))
+        folder = Path(self.temp_dir.name) / "media_library" / "image"
+        folder.mkdir(parents=True)
+        (folder / (asset_id + ".png")).write_bytes(raw)
+        status, body = self.request(
+            "POST", f"/api/v1/media/library/{asset_id}/edit",
+            body=json.dumps({"width": 160, "height": 160, "rotation": 90,
+                             "format": "webp", "quality": 85}),
+            headers=self.auth_headers()
+        )
+        self.assertEqual(status, 201)
+        payload = json.loads(body)
+        edited = payload["asset"]
+        self.assertTrue(payload["original_preserved"])
+        self.assertNotEqual(edited["id"], asset_id)
+        self.assertEqual(edited["mime_type"], "image/webp")
+        self.assertTrue((folder / (asset_id + ".png")).exists())
+        edited_path = folder / edited["filename"]
+        with Image.open(edited_path) as result:
+            self.assertLessEqual(max(result.size), 160)
+
+    def test_image_edit_api_rejects_video_assets(self):
+        asset_id = "4f64e92d-a9c0-4f1f-9c0d-0a2e6b20f2f8"
+        self.server.store.save_media_asset(asset_id, "job_123", "video", "Test video",
+                                           asset_id + ".mp4", "video/mp4", 100)
+        status, body = self.request(
+            "POST", f"/api/v1/media/library/{asset_id}/edit",
+            body=json.dumps({"format": "png"}), headers=self.auth_headers()
+        )
+        self.assertEqual(status, 415)
+        self.assertEqual(json.loads(body)["error"]["code"], "IMAGE_EDIT_ONLY")
+
     def test_media_library_collections_and_metadata_api(self):
         asset_id = "4f64e92d-a9c0-4f1f-9c0d-0a2e6b20f2f8"
         self.server.store.save_media_asset(asset_id, "job_123", "image", "Mountain lake",
