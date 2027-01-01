@@ -507,6 +507,126 @@ $("model-select").addEventListener("click", async () => {
     label.textContent = "Elegir modelo";
   }
 });
+
+function hideDevices() { $("devices-panel").classList.add("hidden"); }
+function showDevices() {
+  $("devices-panel").classList.remove("hidden");
+  loadDevices();
+}
+function deviceDate(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
+}
+async function loadDevices() {
+  const host = $("devices-list");
+  const message = $("devices-message");
+  if (!state.token) {
+    host.replaceChildren();
+    const note = document.createElement("p");
+    note.className = "empty-memory";
+    note.textContent = "Primero conecta NEXORA Core en este equipo.";
+    host.append(note);
+    message.textContent = "Se necesita autenticación local.";
+    return;
+  }
+  message.textContent = "Consultando registro local…";
+  try {
+    const response = await api("/api/v1/devices", { cache: "no-store" });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.message || "No se pudo consultar el registro.");
+    host.replaceChildren();
+    const devices = Array.isArray(payload.devices) ? payload.devices : [];
+    if (!devices.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-memory";
+      empty.textContent = "Todavía no hay dispositivos registrados. El emparejamiento seguro aún no está disponible.";
+      host.append(empty);
+    }
+    for (const device of devices) {
+      const card = document.createElement("article");
+      card.className = "device-card";
+      const header = document.createElement("div");
+      header.className = "device-card-header";
+      const identity = document.createElement("div");
+      const name = document.createElement("strong");
+      name.textContent = device.label || "Dispositivo sin nombre";
+      const fingerprint = document.createElement("small");
+      fingerprint.textContent = "Huella de clave: " + String(device.key_fingerprint || "").slice(0, 16) + "…";
+      identity.append(name, fingerprint);
+      const status = document.createElement("span");
+      status.className = "device-status " + (device.status === "active" ? "active" : "revoked");
+      status.textContent = device.status === "active" ? "Activo" : "Revocado";
+      header.append(identity, status);
+      const meta = document.createElement("p");
+      meta.textContent = "Registrado: " + deviceDate(device.created_at);
+      const permissionLabel = document.createElement("label");
+      permissionLabel.className = "device-permission";
+      const permission = document.createElement("input");
+      permission.type = "checkbox";
+      permission.checked = Array.isArray(device.permissions) && device.permissions.includes("chat:read_write");
+      permission.disabled = device.status !== "active";
+      permissionLabel.append(permission, document.createTextNode(" Permitir chat"));
+      const actions = document.createElement("div");
+      actions.className = "device-actions";
+      const save = document.createElement("button");
+      save.type = "button";
+      save.className = "secondary small";
+      save.textContent = "Guardar permisos";
+      save.disabled = device.status !== "active";
+      save.addEventListener("click", async () => {
+        save.disabled = true;
+        try {
+          const update = await api("/api/v1/devices/" + encodeURIComponent(device.id) + "/permissions", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ permissions: permission.checked ? ["chat:read_write"] : [] })
+          });
+          const result = await update.json();
+          if (!update.ok) throw new Error(result.error?.message || "No se pudieron guardar los permisos.");
+          message.textContent = "Permisos actualizados para " + (device.label || "el dispositivo") + ".";
+          await loadDevices();
+        } catch (error) {
+          message.textContent = error.message || "Error al actualizar permisos.";
+          save.disabled = false;
+        }
+      });
+      const revoke = document.createElement("button");
+      revoke.type = "button";
+      revoke.className = "danger small";
+      revoke.textContent = "Revocar";
+      revoke.disabled = device.status !== "active";
+      revoke.addEventListener("click", async () => {
+        if (!window.confirm("¿Revocar este dispositivo? No podrá volver a autorizarse con este registro.")) return;
+        revoke.disabled = true;
+        try {
+          const resultResponse = await api("/api/v1/devices/" + encodeURIComponent(device.id), { method: "DELETE" });
+          const result = await resultResponse.json();
+          if (!resultResponse.ok) throw new Error(result.error?.message || "No se pudo revocar el dispositivo.");
+          message.textContent = "Dispositivo revocado.";
+          await loadDevices();
+        } catch (error) {
+          message.textContent = error.message || "Error al revocar el dispositivo.";
+          revoke.disabled = false;
+        }
+      });
+      actions.append(save, revoke);
+      card.append(header, meta, permissionLabel, actions);
+      host.append(card);
+    }
+    message.textContent = devices.length + " dispositivo(s) en el registro local. Emparejamiento remoto: desactivado.";
+  } catch (error) {
+    host.replaceChildren();
+    const note = document.createElement("p");
+    note.className = "empty-memory";
+    note.textContent = error.message || "No se pudo cargar el registro.";
+    host.append(note);
+    message.textContent = "Error al consultar dispositivos.";
+  }
+}
+$("devices-toggle").addEventListener("click", showDevices);
+$("close-devices").addEventListener("click", hideDevices);
+$("devices-refresh").addEventListener("click", loadDevices);
+
 $("connection-toggle").addEventListener("click", showConnection);
 $("close-panel").addEventListener("click", hideConnection);
 $("save-connection").addEventListener("click", async () => {
