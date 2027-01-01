@@ -1,0 +1,164 @@
+"""Safe, NEXORA-managed command adapter for stable-diffusion.cpp.
+
+The adapter is deliberately not wired to the public API until a real Windows/Vulkan
+acceptance test has passed. It never uses a shell and only reads files under NEXORA's
+managed Vision directories.
+"""
+from __future__ import annotations
+
+import subprocess
+import uuid
+from pathlib import Path
+from typing import Any
+
+from PIL import Image, UnidentifiedImageError
+
+from .storage import default_data_dir
+
+MAX_PROMPT_CHARS = 2000
+MAX_NEGATIVE_PROMPT_CHARS = 1000
+MAX_OUTPUT_BYTES = 50 * 1024 * 1024
+MAX_OUTPUT_PIXELS = 16_000_000
+MAX_GENERATION_SECONDS = 900
+ALLOWED_MODEL_SUFFIXES = {".safetensors", ".gguf", ".ckpt", ".pt", ".pth"}
+ALLOWED_OUTPUT_FORMATS = {"PNG": ".png", "WEBP": ".webp", "JPEG": ".jpg"}
+
+
+class VisionGenerationError(RuntimeError):
+    """Raised when a local image generation request cannot be completed."""
+
+
+def _managed_file(path: Path, root: Path, suffixes: set[str]) -> Path:
+    try:
+        if path.is_symlink():
+            raise VisionGenerationError("No se permiten enlaces simbólicos en Vision.")
+        resolved_root = root.resolve(strict=True)
+        resolved = path.resolve(strict=True)
+        resolved.relative_to(resolved_root)
+        if not resolved.is_file() or resolved.suffix.lower() not in suffixes:
+            raise VisionGenerationError("El archivo seleccionado no es válido.")
+        return resolved
+    except (OSError, ValueError) as exc:
+        if isinstance(exc, VisionGenerationError):
+            raise
+        raise VisionGenerationError("El archivo no pertenece a la biblioteca local de Vision.") from None
+
+
+def build_generation_command(
+    executable: Path,
+    model: Path,
+    output: Path,
+    prompt: str,
+    *,
+    negative_prompt: str = "",
+    width: int = 512,
+    height: int = 512,
+    steps: int = 20,
+    seed: int = 42,
+) -> list[str]:
+    """Build a fixed-allowlist CLI invocation; caller validates managed paths."""
+    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT_CHARS:
+        raise VisionGenerationError("El prompt debe tener entre 1 y 2000 caracteres.")
+    if not isinstance(negative_prompt, str) or len(negative_prompt) > MAX_NEGATIVE_PROMPT_CHARS:
+        raise VisionGenerationError("El prompt negativo supera el límite permitido.")
+    if (type(width) is not int or type(height) is not int
+            or not 256 <= width <= 1024 or not 256 <= height <= 1024
+            or width % 64 or height % 64):
+        raise VisionGenerationError("El ancho y alto deben ser múltiplos de 64 entre 256 y 1024.")
+    if type(steps) is not int or not 1 <= steps <= 50:
+        raise VisionGenerationError("Los pasos deben estar entre 1 y 50.")
+    if type(seed) is not int or not -(2**31) <= seed < 2**31:
+        raise VisionGenerationError("La semilla no es válida.")
+
+    command = [
+        str(executable), "-m", str(model), "-p", prompt.strip(),
+        "-W", str(width), "-H", str(height), "--steps", str(steps),
+        "-s", str(seed), "-o", str(output),
+    ]
+    if negative_prompt.strip():
+        command.extend(["-n", negative_prompt.strip()])
+    return command
+
+
+def generate_image(
+    prompt: str,
+    *,
+    model_name: str,
+    negative_prompt: str = "",
+    width: int = 512,
+    height: int = 512,
+    steps: int = 20,
+    seed: int = 42,
+    data_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Run one bounded local generation and return validated image bytes + metadata."""
+    root = (data_dir or default_data_dir()).resolve()
+    vision_root = root / "vision"
+    runtime_dir = vision_root / "runtime"
+    models_dir = vision_root / "models"
+    output_dir = vision_root / "output"
+
+    executable_path = runtime_dir / "sd-cli.exe"
+    executable = _managed_file(executable_path, runtime_dir, {".exe"})
+    if executable.name != "sd-cli.exe":
+        raise VisionGenerationError("No se encontró el ejecutable Windows esperado.")
+
+    if not isinstance(model_name, str) or not model_name or len(model_name) > 240:
+        raise VisionGenerationError("Selecciona un modelo local válido.")
+    relative_model = Path(model_name)
+    if relative_model.is_absolute() or any(part in {"", ".", ".."} for part in relative_model.parts):
+        raise VisionGenerationError("La ruta del modelo no es válida.")
+    model_path = _managed_file(models_dir / relative_model, models_dir, ALLOWED_MODEL_SUFFIXES)
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output = output_dir / f"{uuid.uuid4()}.png"
+    command = build_generation_command(
+        executable, model_path, output, prompt,
+        negative_prompt=negative_prompt, width=width, height=height,
+        steps=steps, seed=seed,
+    )
+    try:
+        completed = subprocess.run(
+            command,
+            cwd=str(runtime_dir),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=MAX_GENERATION_SECONDS,
+            check=False,
+            shell=False,
+        )
+        if completed.returncode != 0:
+            detail = completed.stderr.decode("utf-8", errors="replace")[-1200:]
+            raise VisionGenerationError(
+                "El motor local no pudo completar la generación."
+                + (f" Detalle: {detail}" if detail else "")
+            )
+        if output.is_symlink() or not output.is_file():
+            raise VisionGenerationError("El motor no produjo un archivo de imagen válido.")
+        if output.stat().st_size <= 0 or output.stat().st_size > MAX_OUTPUT_BYTES:
+            raise VisionGenerationError("El archivo generado supera los límites permitidos.")
+        with Image.open(output) as image:
+            if image.format not in ALLOWED_OUTPUT_FORMATS or image.width * image.height > MAX_OUTPUT_PIXELS:
+                raise VisionGenerationError("El formato o las dimensiones de la imagen no son válidos.")
+            image.verify()
+        image_bytes = output.read_bytes()
+        return {
+            "image_bytes": image_bytes,
+            "mime_type": "image/png",
+            "filename": output.name,
+            "width": width,
+            "height": height,
+            "seed": seed,
+            "engine": "stable-diffusion.cpp",
+        }
+    except subprocess.TimeoutExpired as exc:
+        raise VisionGenerationError("La generación superó el límite de 15 minutos.") from exc
+    except (OSError, UnidentifiedImageError) as exc:
+        raise VisionGenerationError(f"No se pudo validar la imagen generada: {exc}") from exc
+    finally:
+        try:
+            if output.exists() and not output.is_symlink():
+                output.unlink()
+        except OSError:
+            pass
