@@ -133,6 +133,15 @@
           <p id="vision-engine-note">NEXORA solo inspecciona la carpeta administrada; no ejecuta binarios ni descarga modelos en esta comprobación.</p>
         </div>
         <div class="diagnostics-card vision-diagnostics">
+          <div class="diagnostics-heading">PREPARACIÓN DE VISION</div>
+          <p id="vision-setup-status">Preparación pendiente</p>
+          <div id="vision-setup-folders" class="library-list"><p class="empty-memory">Comprueba el entorno para ver las carpetas.</p></div>
+          <div class="workflow-profile-actions">
+            <button id="vision-prepare-folders" class="secondary small" type="button">Preparar carpetas</button>
+          </div>
+          <p id="vision-setup-message" aria-live="polite">Esta acción solo crea carpetas locales; no descarga ni ejecuta programas.</p>
+        </div>
+        <div class="diagnostics-card vision-diagnostics">
           <div class="diagnostics-heading">CONTROL DE GENERACIONES LOCALES</div>
           <label for="vision-prompt">Descripción de la imagen</label>
           <textarea id="vision-prompt" rows="3" maxlength="2000" placeholder="Describe la imagen que quieres crear…" disabled></textarea>
