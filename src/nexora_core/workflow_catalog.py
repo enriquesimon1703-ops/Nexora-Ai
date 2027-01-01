@@ -50,3 +50,37 @@ def list_workflow_blueprints(kind: str | None = None) -> list[dict]:
             raise ValueError("El tipo debe ser image o video.")
         entries = [item for item in entries if item["kind"] == kind]
     return [dict(item) for item in entries]
+
+def build_starter_image_workflow(checkpoint: str) -> dict:
+    """Build a standard-node ComfyUI API graph for a confirmed local checkpoint."""
+    if (not isinstance(checkpoint, str) or not checkpoint.strip() or len(checkpoint) > 240
+            or checkpoint in {".", ".."} or "/" in checkpoint or "\\\\" in checkpoint
+            or any(ord(char) < 32 for char in checkpoint)):
+        raise ValueError("Selecciona un nombre de checkpoint válido, sin rutas.")
+    return {
+        "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": checkpoint}},
+        "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}", "clip": ["1", 1]}},
+        "3": {"class_type": "CLIPTextEncode", "inputs": {
+            "text": "low quality, blurry, distorted, text artifacts, watermark", "clip": ["1", 1]}},
+        "4": {"class_type": "EmptyLatentImage", "inputs": {
+            "width": 1024, "height": 1024, "batch_size": 1}},
+        "5": {"class_type": "KSampler", "inputs": {
+            "seed": 0, "steps": 30, "cfg": 7.0, "sampler_name": "euler",
+            "scheduler": "normal", "denoise": 1.0, "model": ["1", 0],
+            "positive": ["2", 0], "negative": ["3", 0], "latent_image": ["4", 0]}},
+        "6": {"class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}},
+        "7": {"class_type": "SaveImage", "inputs": {"filename_prefix": "NEXORA", "images": ["6", 0]}},
+    }
+
+
+def starter_image_mapping() -> dict:
+    """Explicit preset mappings for the built-in standard image graph."""
+    return {
+        "width": {"node_id": "4", "input": "width"},
+        "height": {"node_id": "4", "input": "height"},
+        "steps": {"node_id": "5", "input": "steps"},
+        "cfg": {"node_id": "5", "input": "cfg"},
+        "sampler": {"node_id": "5", "input": "sampler_name"},
+        "seed": {"node_id": "5", "input": "seed"},
+    }
+
