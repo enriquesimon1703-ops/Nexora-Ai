@@ -1460,10 +1460,25 @@ window.addEventListener("pywebviewready", () => {
       const open = document.createElement("button");
       open.type = "button";
       open.className = "secondary";
-      open.textContent = job.status === "completed" ? "Ver resultado" : "Actualizar estado";
+      const visionAsset = (job.outputs || []).find(item => item?.source === "vision" && typeof item.asset_id === "string");
+      open.textContent = visionAsset ? "Abrir imagen guardada" : job.status === "completed" ? "Resultado completado" : "Actualizar estado";
+      open.disabled = job.status === "completed" && !visionAsset;
+      if (visionAsset) open.disabled = false;
       open.addEventListener("click", async () => {
         open.disabled = true;
         try {
+          if (visionAsset) {
+            const fileResponse = await api("/api/v1/media/library/" + encodeURIComponent(visionAsset.asset_id) + "/file", { cache: "no-store" });
+            if (!fileResponse.ok) throw new Error("La imagen guardada ya no está disponible en la biblioteca.");
+            const blob = await fileResponse.blob();
+            openMediaPreview(blob, { filename: visionAsset.filename, mime_type: visionAsset.mime_type, prompt: job.prompt });
+            setMessage("Imagen recuperada desde el historial local de NEXORA.");
+            return;
+          }
+          if (job.outputs?.some(item => item?.source === "vision")) {
+            setMessage("Esta generación terminó, pero todavía no se guardó en la biblioteca. El resultado temporal ya no está disponible.");
+            return;
+          }
           const statusResponse = await api("/api/v1/media/jobs/" + encodeURIComponent(job.job_id), { cache: "no-store" });
           const statusData = await statusResponse.json();
           if (!statusResponse.ok) throw new Error(statusData.error?.message || "No se pudo actualizar la tarea.");
