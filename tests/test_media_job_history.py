@@ -59,6 +59,26 @@ class MediaJobHistoryTests(unittest.TestCase):
                 asset_id, "job_123", "image", "prompt", asset_id + ".mp4", "video/mp4", 100
             )
 
+    def test_media_asset_schema_migrates_existing_library(self):
+        import sqlite3
+        legacy_path = Path(self.temp_dir.name) / "legacy.sqlite3"
+        with sqlite3.connect(legacy_path) as db:
+            db.execute("""CREATE TABLE media_assets (
+                id TEXT PRIMARY KEY, job_id TEXT NOT NULL, kind TEXT NOT NULL,
+                prompt TEXT NOT NULL, filename TEXT NOT NULL UNIQUE, mime_type TEXT NOT NULL,
+                size INTEGER NOT NULL, created_at TEXT NOT NULL
+            )""")
+            db.execute("""INSERT INTO media_assets VALUES(?,?,?,?,?,?,?,?)""", (
+                "4f64e92d-a9c0-4f1f-9c0d-0a2e6b20f2f8", "job_123", "image",
+                "Legacy image", "4f64e92d-a9c0-4f1f-9c0d-0a2e6b20f2f8.png",
+                "image/png", 100, "2026-01-01T00:00:00+00:00"
+            ))
+        migrated = ConversationStore(legacy_path)
+        asset = migrated.get_media_asset("4f64e92d-a9c0-4f1f-9c0d-0a2e6b20f2f8")
+        self.assertFalse(asset["is_favorite"])
+        self.assertEqual(asset["tags"], [])
+        self.assertEqual(asset["collections"], [])
+
     def test_media_asset_favorites_tags_and_collections_survive_reopen(self):
         asset_id = "4f64e92d-a9c0-4f1f-9c0d-0a2e6b20f2f8"
         self.store.save_media_asset(asset_id, "job_123", "image", "Mountain lake",
