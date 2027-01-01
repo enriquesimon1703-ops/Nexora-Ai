@@ -1,4 +1,4 @@
-const CACHE = "nexora-shell-v3";
+const CACHE = "nexora-shell-v4";
 const CACHE_PREFIX = "nexora-shell-";
 const ASSETS = [
   "./",
