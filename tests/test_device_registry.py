@@ -69,7 +69,7 @@ class PairedDeviceRegistryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.register(
                 device_id="5c4e4f3b-7a8b-4d6e-9f01-123456789abc",
-                fingerprint=self.fingerprint,
+                key_fingerprint=self.fingerprint,
             )
 
     def test_revocation_is_idempotent_and_denies_future_authorization(self):
