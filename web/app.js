@@ -1003,7 +1003,15 @@ window.addEventListener("pywebviewready", () => {
     if (file && file.size > 2 * 1024 * 1024) {
       $("media-workflow").value = "";
       setMessage("El workflow supera el límite de 2 MB.");
-    } else if (file) setMessage("Workflow seleccionado: " + file.name);
+    } else if (file) {
+      setMessage("Workflow seleccionado: " + file.name + " · leyendo nodos…");
+      file.text().then(raw => {
+        const workflow = JSON.parse(raw);
+        if (!workflow || typeof workflow !== "object" || Array.isArray(workflow)) throw new Error("JSON de workflow no válido.");
+        renderNodeCatalog(workflow);
+        setMessage("Workflow listo. Consulta los nodos y entradas para crear tus vinculaciones.");
+      }).catch(error => setMessage(error.message || "No se pudo leer el workflow."));
+    }
   });
   button.addEventListener("click", async () => {
     if (!state.token) { showConnection(); setMessage("Conecta primero NEXORA Core."); return; }
