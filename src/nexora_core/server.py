@@ -261,8 +261,22 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 limit = int(query.get("limit", ["50"])[0])
             except ValueError:
                 limit = 50
-            assets = self.server.store.list_media_assets(kind or None, search, limit)
+            favorite_value = query.get("favorite", [""])[0]
+            if favorite_value not in ("", "true", "false"):
+                self._send(400, {"error": {"code": "INVALID_MEDIA_LIBRARY_QUERY", "message": "Filtro de favoritos no válido."}}, self._cors_headers)
+                return
+            collection_id = query.get("collection_id", [""])[0]
+            tag = query.get("tag", [""])[0]
+            if len(tag) > 30 or len(collection_id) > 64:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_LIBRARY_QUERY", "message": "Filtro de biblioteca demasiado largo."}}, self._cors_headers)
+                return
+            assets = self.server.store.list_media_assets(
+                kind or None, search, limit, favorite_value == "true", collection_id or None, tag
+            )
             self._send(200, {"assets": assets}, self._cors_headers)
+            return
+        if path == "/api/v1/media/collections":
+            self._send(200, {"collections": self.server.store.list_media_collections()}, self._cors_headers)
             return
         library_prefix = "/api/v1/media/library/"
         if path.startswith(library_prefix) and path.endswith("/file"):
@@ -312,6 +326,38 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 self.send_header(key, value)
             self.end_headers()
             self.wfile.write(raw)
+            return
+        if path == "/api/v1/media/collections":
+            payload = self._read_json(max_bytes=4096)
+            if payload is None:
+                return
+            try:
+                collection = self.server.store.create_media_collection(payload.get("name"))
+            except ValueError as exc:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_COLLECTION", "message": str(exc)}}, self._cors_headers)
+                return
+            self._send(201, {"collection": collection}, self._cors_headers)
+            return
+        metadata_prefix = "/api/v1/media/library/"
+        if path.startswith(metadata_prefix) and path.endswith("/metadata"):
+            asset_id = path[len(metadata_prefix):-len("/metadata")].strip("/")
+            if not asset_id or "/" in asset_id:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_ASSET_ID", "message": "ID de archivo no válido."}}, self._cors_headers)
+                return
+            payload = self._read_json(max_bytes=8192)
+            if payload is None:
+                return
+            try:
+                asset = self.server.store.update_media_asset_metadata(
+                    asset_id, payload.get("is_favorite"), payload.get("tags"), payload.get("collection_ids")
+                )
+            except ValueError as exc:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_METADATA", "message": str(exc)}}, self._cors_headers)
+                return
+            if asset is None:
+                self._send(404, {"error": {"code": "MEDIA_ASSET_NOT_FOUND", "message": "No se encontró el archivo."}}, self._cors_headers)
+                return
+            self._send(200, {"asset": asset}, self._cors_headers)
             return
         media_import_prefix = "/api/v1/media/jobs/"
         if path.startswith(media_import_prefix) and path.endswith("/import"):
@@ -389,6 +435,17 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 return
             self.server.store.delete_media_asset(asset_id)
             self._send(200, {"deleted": True, "id": asset_id}, self._cors_headers)
+            return
+        collection_prefix = "/api/v1/media/collections/"
+        if path.startswith(collection_prefix):
+            collection_id = path[len(collection_prefix):].strip("/")
+            if not collection_id or "/" in collection_id:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_COLLECTION_ID", "message": "ID de colección no válido."}}, self._cors_headers)
+                return
+            if not self.server.store.delete_media_collection(collection_id):
+                self._send(404, {"error": {"code": "MEDIA_COLLECTION_NOT_FOUND", "message": "No se encontró la colección."}}, self._cors_headers)
+                return
+            self._send(200, {"deleted": True, "id": collection_id}, self._cors_headers)
             return
         media_job_prefix = "/api/v1/media/jobs/"
         if path.startswith(media_job_prefix):
