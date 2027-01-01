@@ -270,6 +270,26 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertEqual(json.loads(body)["error"]["code"], "INVALID_MEDIA_OUTPUT_INDEX")
 
+    def test_vision_runtime_endpoint_requires_authentication(self):
+        status, body = self.request("GET", "/api/v1/vision/runtime")
+        self.assertEqual(status, 401)
+        self.assertEqual(json.loads(body)["error"]["code"], "UNAUTHORIZED")
+
+    def test_vision_runtime_endpoint_reports_detection_without_claiming_generation(self):
+        runtime = {"status": "gpu_runtime_ready", "backend": "rocm",
+                   "device_name": "AMD Radeon RX 7900 XTX",
+                   "device_vram_bytes": 24 * 1024**3,
+                   "generation_available": False}
+        with patch("nexora_core.server.vision_runtime.inspect_runtime", return_value=runtime):
+            status, body = self.request(
+                "GET", "/api/v1/vision/runtime", headers=self.auth_headers()
+            )
+        self.assertEqual(status, 200)
+        payload = json.loads(body)
+        self.assertEqual(payload["runtime"], runtime)
+        self.assertFalse(payload["generation_available"])
+        self.assertIn("no demuestra", payload["note"])
+
     def test_chat_requires_authentication(self):
         status, _ = self.request("POST", "/api/v1/chat",
             body=json.dumps({"message": "hello"}),
