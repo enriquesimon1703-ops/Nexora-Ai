@@ -811,6 +811,14 @@ window.addEventListener("pywebviewready", () => {
   function selectedProfile() {
     return profiles.find(item => item.id === profileSelect.value) || null;
   }
+  function renderNodeCatalog(workflow) {
+    const lines = Object.entries(workflow || {}).map(([id, node]) => {
+      const type = typeof node?.class_type === "string" ? node.class_type : "Nodo";
+      const inputs = node?.inputs && typeof node.inputs === "object" ? Object.keys(node.inputs) : [];
+      return id + " · " + type + " → " + (inputs.length ? inputs.join(", ") : "sin entradas");
+    });
+    $("media-node-catalog").textContent = lines.length ? lines.join("\\n") : "No se encontraron nodos.";
+  }
   async function readSelectedWorkflow() {
     if (activeWorkflow) return activeWorkflow;
     const file = $("media-workflow").files?.[0];
@@ -818,6 +826,7 @@ window.addEventListener("pywebviewready", () => {
     if (file.size > 2 * 1024 * 1024) throw new Error("El workflow supera el límite de 2 MB.");
     const workflow = JSON.parse(await file.text());
     if (!workflow || typeof workflow !== "object" || Array.isArray(workflow)) throw new Error("El JSON debe contener un grafo API de ComfyUI.");
+    renderNodeCatalog(workflow);
     return workflow;
   }
   $("media-profile-save").addEventListener("click", async () => {
@@ -846,6 +855,7 @@ window.addEventListener("pywebviewready", () => {
     const profile = selectedProfile();
     if (!profile) { setMessage("Selecciona un perfil guardado."); return; }
     activeWorkflow = profile.workflow;
+    renderNodeCatalog(activeWorkflow);
     $("media-kind").value = profile.kind;
     $("media-profile-name").value = profile.name;
     $("media-workflow").value = "";
@@ -880,6 +890,13 @@ window.addEventListener("pywebviewready", () => {
       seed: Number($("media-seed").value)
     };
     if ($("media-kind").value === "video") settings.frames = Number($("media-frames").value);
+    try {
+      const mappingText = $("media-node-mapping").value.trim();
+      settings.node_mapping = mappingText ? JSON.parse(mappingText) : {};
+    } catch { throw new Error("El mapa de nodos debe ser un JSON válido."); }
+    if (!settings.node_mapping || typeof settings.node_mapping !== "object" || Array.isArray(settings.node_mapping)) {
+      throw new Error("El mapa de nodos debe ser un objeto JSON.");
+    }
     return settings;
   }
   function applyPresetSettings(settings) {
@@ -891,6 +908,7 @@ window.addEventListener("pywebviewready", () => {
     $("media-sampler").value = settings.sampler ?? "euler";
     $("media-seed").value = settings.seed ?? -1;
     $("media-frames").value = settings.frames ?? 49;
+    $("media-node-mapping").value = JSON.stringify(settings.node_mapping ?? {}, null, 2);
   }
   async function refreshPresets() {
     const response = await api("/api/v1/media/presets", { cache: "no-store" });
@@ -995,9 +1013,11 @@ window.addEventListener("pywebviewready", () => {
     setMessage("Leyendo workflow y conectando con ComfyUI local…");
     try {
       const workflow = await readSelectedWorkflow();
+      const presetSettings = readPresetSettings();
       const response = await api("/api/v1/media/jobs", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: $("media-kind").value, prompt, workflow })
+        body: JSON.stringify({ kind: $("media-kind").value, prompt, workflow,
+          preset_settings: presetSettings, node_mapping: presetSettings.node_mapping })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error?.message || "No se pudo enviar la tarea.");
