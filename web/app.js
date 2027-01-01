@@ -1267,7 +1267,8 @@ window.addEventListener("pywebviewready", () => {
         summary.textContent = "Modelos encontrados: " + result.summary.models_found +
           " · Modelos sin confirmar: " + result.summary.models_unverified +
           " · Tipos de nodo encontrados: " + result.summary.nodes_found +
-          " · Tipos de nodo sin confirmar: " + result.summary.nodes_unverified;
+          " · Tipos de nodo sin confirmar: " + result.summary.nodes_unverified +
+          " · Nodos con entradas obligatorias faltantes: " + (result.summary.nodes_incompatible || 0);
         reportHost.append(summary);
       }
       const addList = (title, items, renderItem) => {
@@ -1294,7 +1295,12 @@ window.addEventListener("pywebviewready", () => {
           item.status === "missing_or_unverified" ? "No encontrado / sin confirmar" : "Revisión manual necesaria") +
         (item.detail ? " — " + item.detail : ""));
       addList("Nodos de ComfyUI", result.nodes, item =>
-        item.class_type + " · " + (item.status === "available" ? "Disponible en el catálogo" : "No confirmado"));
+        item.class_type + " · " + (item.status === "available" ? "Disponible en el catálogo" : "No confirmado") +
+        (item.compatibility === "incompatible"
+          ? " · Faltan entradas en " + Object.entries(item.missing_by_node || {})
+              .map(([nodeId, names]) => "nodo " + nodeId + ": " + names.join(", ")).join("; ")
+          : item.compatibility === "compatible" ? " · Entradas obligatorias presentes" : "") +
+        (item.detail ? " — " + item.detail : ""));
       addList("Advertencias", result.limitations || [], item => item);
       const note = document.createElement("p");
       note.textContent = result.message ||
