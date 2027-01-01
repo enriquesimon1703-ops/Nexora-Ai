@@ -30,7 +30,10 @@ class VisionProbeTests(unittest.TestCase):
             run.side_effect = fake_run
             result = probe_runtime(Path(directory))
         self.assertTrue(result["ok"])
-        self.assertTrue(result["dgl_mode_detected"])\n        self.assertTrue(result["documented_flags"]["width"])\n        self.assertTrue(result["documented_flags"]["height"])\n        self.assertTrue(result["documented_flags"]["seed"])
+        self.assertTrue(result["dgl_mode_detected"])
+        self.assertTrue(result["documented_flags"]["width"])
+        self.assertTrue(result["documented_flags"]["height"])
+        self.assertTrue(result["documented_flags"]["seed"])
         self.assertFalse(result["vulkan_confirmed"])
         self.assertFalse(result["generation_enabled"])
         args, kwargs = run.call_args
