@@ -818,7 +818,7 @@ window.addEventListener("pywebviewready", () => {
     const params = new URLSearchParams();
     if (libraryKind?.value) params.set("kind", libraryKind.value);
     if (librarySearch?.value.trim()) params.set("q", librarySearch.value.trim());
-    params.set("limit", "100");
+    params.set("limit", "50");
     const response = await api("/api/v1/media/library?" + params.toString(), { cache: "no-store" });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error?.message || "No se pudo cargar la biblioteca.");
@@ -831,32 +831,41 @@ window.addEventListener("pywebviewready", () => {
     for (const asset of assets) {
       const card = document.createElement("article");
       card.className = "media-library-card";
-      const fileResponse = await api("/api/v1/media/library/" + encodeURIComponent(asset.id) + "/file", { cache: "no-store" });
-      if (fileResponse.ok) {
-        const blob = await fileResponse.blob();
-        const objectUrl = URL.createObjectURL(blob);
-        if (asset.mime_type.startsWith("image/")) {
-          const preview = document.createElement("img");
-          preview.src = objectUrl;
-          preview.alt = "Archivo multimedia guardado";
-          card.append(preview);
-        } else if (asset.mime_type.startsWith("video/")) {
-          const preview = document.createElement("video");
-          preview.src = objectUrl;
-          preview.controls = true;
-          preview.playsInline = true;
-          card.append(preview);
+      const previewButton = document.createElement("button");
+      previewButton.type = "button";
+      previewButton.className = "secondary";
+      previewButton.textContent = "Cargar vista previa";
+      previewButton.addEventListener("click", async () => {
+        previewButton.disabled = true;
+        try {
+          const fileResponse = await api("/api/v1/media/library/" + encodeURIComponent(asset.id) + "/file", { cache: "no-store" });
+          if (!fileResponse.ok) throw new Error("El archivo no está disponible en el disco.");
+          const blob = await fileResponse.blob();
+          const objectUrl = URL.createObjectURL(blob);
+          if (asset.mime_type.startsWith("image/")) {
+            const preview = document.createElement("img");
+            preview.src = objectUrl;
+            preview.alt = "Archivo multimedia guardado";
+            card.insertBefore(preview, prompt);
+          } else if (asset.mime_type.startsWith("video/")) {
+            const preview = document.createElement("video");
+            preview.src = objectUrl;
+            preview.controls = true;
+            preview.playsInline = true;
+            card.insertBefore(preview, prompt);
+          }
+          const download = document.createElement("a");
+          download.href = objectUrl;
+          download.download = asset.filename;
+          download.textContent = "Descargar archivo";
+          card.insertBefore(download, prompt);
+          previewButton.textContent = "Vista previa cargada";
+        } catch (error) {
+          setMessage(error.message || "No se pudo cargar el archivo.");
+          previewButton.disabled = false;
         }
-        const download = document.createElement("a");
-        download.href = objectUrl;
-        download.download = asset.filename;
-        download.textContent = "Descargar archivo";
-        card.append(download);
-      } else {
-        const missing = document.createElement("p");
-        missing.textContent = "El archivo no está disponible en el disco.";
-        card.append(missing);
-      }
+      });
+      card.append(previewButton);
       const prompt = document.createElement("p");
       prompt.textContent = asset.prompt;
       const meta = document.createElement("small");
