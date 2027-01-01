@@ -130,3 +130,19 @@ En equipos AMD Radeon RX 7900 XTX, la ficha SDXL advierte comenzar con resolucio
 NEXORA guarda en SQLite local el ID de ComfyUI, tipo, prompt, estado, metadatos de salida y fechas de cada generación. La interfaz consulta `GET /api/v1/media/jobs`, puede recuperar un registro con `GET /api/v1/media/jobs/{job_id}` y quitarlo del historial con `DELETE /api/v1/media/jobs/{job_id}`. El botón **Ver resultado / Actualizar estado** vuelve a consultar ComfyUI y recupera los archivos mediante el endpoint de salida autenticado.
 
 El historial sobrevive al cierre de NEXORA porque se almacena en la base de datos local de la aplicación y conserva como máximo las 200 generaciones más recientes. No copia los archivos multimedia a una carpeta propia: los resultados siguen en las rutas de salida de ComfyUI y deben estar disponibles allí para volver a descargarlos. Si ComfyUI está apagado, NEXORA conserva el registro y el último estado conocido, pero no puede refrescar ni recuperar el archivo. Quitar del historial elimina solo el registro SQLite; no cancela tareas ni borra archivos de ComfyUI.
+
+
+## Biblioteca multimedia local de NEXORA
+
+La sección **Biblioteca multimedia** permite copiar manualmente una salida terminada de ComfyUI al almacenamiento privado de NEXORA. Cada tarjeta de resultado ofrece **Guardar en biblioteca**; la copia no se realiza automáticamente para evitar ocupar disco sin consentimiento. Los archivos se guardan bajo el directorio de datos de NEXORA en `media_library/images` o `media_library/videos`, y sus metadatos se registran en SQLite. Los nombres físicos son UUID generados por el servidor; no se reutilizan los nombres de archivo recibidos desde ComfyUI.
+
+La API autenticada incluye:
+
+- `GET /api/v1/media/library?kind=image|video&q=texto&limit=50` para filtrar por tipo y buscar literalmente en el prompt o nombre interno.
+- `POST /api/v1/media/jobs/{job_id}/import` con `{"output_index":0}` para importar una salida de una generación completada.
+- `GET /api/v1/media/library/{asset_id}/file` para recuperar el archivo validado.
+- `DELETE /api/v1/media/library/{asset_id}` para eliminar permanentemente el archivo local y su registro.
+
+La importación reutiliza la descarga validada de ComfyUI, admite PNG, JPEG, WebP, GIF, MP4 y WebM, y mantiene el límite de 100 MB por archivo. La API comprueba UUID, extensión/MIME, tipo de medio y contención de ruta; rechaza nombres arbitrarios, rutas fuera de la biblioteca y enlaces simbólicos. Las operaciones requieren el token local de NEXORA. La interfaz permite buscar, filtrar, previsualizar, descargar y eliminar archivos.
+
+La biblioteca es independiente del historial de generaciones: borrar un registro del historial no afecta una copia ya guardada, y eliminar un elemento de la biblioteca no borra el resultado original de ComfyUI. Las copias locales ocupan espacio en el disco y se eliminan solo cuando el usuario confirma la acción. No hay sincronización en la nube ni copia automática entre equipos. El usuario debe mantener espacio disponible y respaldar la carpeta de datos de NEXORA si desea conservar la biblioteca ante una reinstalación o fallo del disco.
