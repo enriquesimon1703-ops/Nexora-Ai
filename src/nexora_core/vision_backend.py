@@ -4,6 +4,7 @@ This module never downloads, launches, or executes the backend or model files.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,62 @@ from .storage import default_data_dir
 BACKEND_NAMES = ("sd-cli.exe", "sd-cli")
 MODEL_SUFFIXES = {".safetensors", ".gguf", ".ckpt", ".pt", ".pth"}
 MAX_MODEL_SCAN = 500
+MAX_SCAN_DEPTH = 8
+
+
+def _regular_file(path: Path, parent: Path) -> bool:
+    """Accept only a non-empty regular file directly contained by its expected folder."""
+    try:
+        if path.is_symlink():
+            return False
+        resolved_parent = parent.resolve(strict=True)
+        resolved = path.resolve(strict=True)
+        return resolved.parent == resolved_parent and resolved.is_file() and resolved.stat().st_size > 0
+    except (OSError, ValueError):
+        return False
+
+
+def _model_inventory(models_dir: Path) -> list[dict[str, Any]]:
+    """Walk a bounded directory tree without following symlinks."""
+    if not models_dir.is_dir() or models_dir.is_symlink():
+        return []
+
+    models: list[dict[str, Any]] = []
+    root = models_dir.resolve()
+    stack: list[tuple[Path, int]] = [(root, 0)]
+    visited = 0
+
+    while stack and visited < MAX_MODEL_SCAN:
+        folder, depth = stack.pop()
+        try:
+            with os.scandir(folder) as entries:
+                for entry in entries:
+                    if visited >= MAX_MODEL_SCAN:
+                        break
+                    visited += 1
+                    try:
+                        if entry.is_symlink():
+                            continue
+                        item = Path(entry.path)
+                        if entry.is_dir(follow_symlinks=False):
+                            if depth < MAX_SCAN_DEPTH:
+                                stack.append((item, depth + 1))
+                            continue
+                        if not entry.is_file(follow_symlinks=False) or item.suffix.lower() not in MODEL_SUFFIXES:
+                            continue
+                        if not _regular_file(item, item.parent):
+                            continue
+                        models.append({
+                            "name": item.name,
+                            "format": item.suffix.lower().lstrip("."),
+                            "size_bytes": item.stat().st_size,
+                        })
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+
+    return sorted(models, key=lambda item: item["name"].casefold())
 
 
 def inspect_backend(data_dir: Path | None = None) -> dict[str, Any]:
@@ -21,39 +78,15 @@ def inspect_backend(data_dir: Path | None = None) -> dict[str, Any]:
     runtime_dir = vision_root / "runtime"
     models_dir = vision_root / "models"
 
-    executable = next(
-        (runtime_dir / name for name in BACKEND_NAMES
-         if (runtime_dir / name).is_file()),
-        None,
-    )
+    executable = None
+    if runtime_dir.is_dir() and not runtime_dir.is_symlink():
+        for name in BACKEND_NAMES:
+            candidate = runtime_dir / name
+            if _regular_file(candidate, runtime_dir):
+                executable = candidate
+                break
 
-    models: list[dict[str, Any]] = []
-    if models_dir.is_dir():
-        try:
-            candidates = sorted(
-                (item for item in models_dir.rglob("*")
-                 if item.is_file() and item.suffix.lower() in MODEL_SUFFIXES),
-                key=lambda item: str(item).casefold(),
-            )[:MAX_MODEL_SCAN]
-            for item in candidates:
-                try:
-                    resolved = item.resolve(strict=True)
-                    resolved.relative_to(models_dir.resolve())
-                    if item.is_symlink():
-                        continue
-                    size = resolved.stat().st_size
-                    if size <= 0:
-                        continue
-                    models.append({
-                        "name": item.name,
-                        "format": item.suffix.lower().lstrip("."),
-                        "size_bytes": size,
-                    })
-                except (OSError, ValueError):
-                    continue
-        except OSError:
-            models = []
-
+    models = _model_inventory(models_dir)
     return {
         "backend": "stable-diffusion.cpp",
         "backend_installed": executable is not None,
