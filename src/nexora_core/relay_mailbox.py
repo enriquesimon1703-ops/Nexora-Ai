@@ -1,7 +1,7 @@
-"""Bounded in-memory mailbox primitive for a future authenticated relay adapter.
+"""Bounded in-memory mailbox for opaque messages in verified sessions.
 
-Not a network service. Callers must authenticate sender and session before enqueue.
-Only opaque envelopes are stored; all state is volatile and process-local.
+Not a network service. A reviewed adapter must authenticate devices and complete
+desktop approval before registering a session or calling enqueue().
 """
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from typing import Any, Mapping
 
 from .relay_envelope import EnvelopeValidationError, validate_opaque_envelope
+from .relay_sessions import InMemoryRelaySessionRegistry, SessionError
 
 MAX_QUEUED_MESSAGES = 1000
 MAX_QUEUED_BYTES = 10 * 1024 * 1024
@@ -25,7 +26,8 @@ class MailboxError(ValueError):
 class InMemoryRelayMailbox:
     """Volatile ciphertext queue; never expose without a reviewed auth adapter."""
 
-    def __init__(self) -> None:
+    def __init__(self, sessions: InMemoryRelaySessionRegistry) -> None:
+        self.sessions = sessions
         self._messages: deque[tuple[dict[str, Any], int]] = deque()
         self._queued_bytes = 0
         self._recent_ids: deque[str] = deque()
@@ -47,11 +49,24 @@ class InMemoryRelayMailbox:
         kept: deque[tuple[dict[str, Any], int]] = deque()
         for item, size in self._messages:
             expiry = datetime.fromisoformat(item["expires_at"].replace("Z", "+00:00"))
-            if expiry > now:
+            if expiry > now and self.sessions.status(item["session_id"]) == "active":
                 kept.append((item, size))
             else:
                 self._queued_bytes -= size
         self._messages = kept
+
+    def revoke_session(self, session_id: str) -> bool:
+        """Revoke a session and immediately purge its queued messages."""
+        changed = self.sessions.revoke(session_id)
+        if changed:
+            kept: deque[tuple[dict[str, Any], int]] = deque()
+            for item, size in self._messages:
+                if item["session_id"] == session_id:
+                    self._queued_bytes -= size
+                else:
+                    kept.append((item, size))
+            self._messages = kept
+        return changed
 
     def enqueue(
         self,
@@ -60,14 +75,16 @@ class InMemoryRelayMailbox:
         authenticated_sender_device_id: str,
         now: datetime | None = None,
     ) -> None:
-        """Queue only after an upstream layer has authenticated the sender."""
         current = self._now(now)
         try:
             item = validate_opaque_envelope(envelope, now=current)
-        except EnvelopeValidationError as exc:
+            session = self.sessions.get_active(item["session_id"], now=current)
+        except (EnvelopeValidationError, SessionError) as exc:
             raise MailboxError(str(exc)) from None
         if authenticated_sender_device_id != item["sender_device_id"]:
             raise MailboxError("Authenticated sender does not match envelope sender.")
+        if not session.includes_pair(item["sender_device_id"], item["recipient_device_id"]):
+            raise MailboxError("Envelope devices do not match the registered session.")
         self._purge_expired(current)
         message_id = item["message_id"]
         if message_id in self._recent_id_set:
@@ -90,11 +107,16 @@ class InMemoryRelayMailbox:
         self._last_sequence[sequence_key] = item["sequence"]
 
     def receive(self, recipient_device_id: str, *, now: datetime | None = None) -> dict[str, Any] | None:
-        """Deliver and remove the oldest unexpired envelope addressed to this device."""
         current = self._now(now)
         self._purge_expired(current)
         for index, (item, size) in enumerate(self._messages):
-            if item["recipient_device_id"] == recipient_device_id:
+            try:
+                session = self.sessions.get_active(item["session_id"], now=current)
+            except SessionError:
+                continue
+            if item["recipient_device_id"] == recipient_device_id and recipient_device_id in (
+                session.device_a, session.device_b
+            ):
                 del self._messages[index]
                 self._queued_bytes -= size
                 return dict(item)
