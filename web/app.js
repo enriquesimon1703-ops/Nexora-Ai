@@ -471,6 +471,7 @@ function renderVisionBackend(info) {
   }
 }
 function renderVisionJob(job) {
+  window.visionJobId = typeof job?.job_id === "string" ? job.job_id : "";
   const status = job?.status || "idle";
   const labels = {
     idle: "Sin tareas activas", queued: "En espera", running: "Generando imagen…",
