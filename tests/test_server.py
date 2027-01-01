@@ -77,6 +77,45 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)["diagnostics"], report)
 
+    def test_media_library_import_preview_and_delete(self):
+        job_id = "comfy_job_123"
+        self.server.store.save_media_job(job_id, "image", "A lighthouse", "completed", [
+            {"filename": "original.png", "type": "output"}
+        ])
+        with patch("nexora_core.server.multimedia.fetch_output",
+                   return_value=(b"PNGDATA", "image/png", "original.png")):
+            status, body = self.request(
+                "POST", f"/api/v1/media/jobs/{job_id}/import",
+                body=json.dumps({"output_index": 0}), headers=self.auth_headers()
+            )
+        self.assertEqual(status, 201)
+        asset = json.loads(body)["asset"]
+        self.assertEqual(asset["mime_type"], "image/png")
+        self.assertNotEqual(asset["filename"], "original.png")
+
+        status, body = self.request("GET", "/api/v1/media/library?q=lighthouse",
+                                    headers=self.auth_headers())
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["assets"][0]["id"], asset["id"])
+
+        status, body = self.request("GET", f"/api/v1/media/library/{asset['id']}/file",
+                                    headers=self.auth_headers())
+        self.assertEqual(status, 200)
+        self.assertEqual(body, b"PNGDATA")
+
+        status, _ = self.request("DELETE", f"/api/v1/media/library/{asset['id']}",
+                                 headers=self.auth_headers())
+        self.assertEqual(status, 200)
+        self.assertIsNone(self.server.store.get_media_asset(asset["id"]))
+
+    def test_media_library_rejects_invalid_import_index(self):
+        status, body = self.request(
+            "POST", "/api/v1/media/jobs/comfy_job_123/import",
+            body=json.dumps({"output_index": -1}), headers=self.auth_headers()
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(json.loads(body)["error"]["code"], "INVALID_MEDIA_OUTPUT_INDEX")
+
     def test_chat_requires_authentication(self):
         status, _ = self.request("POST", "/api/v1/chat",
             body=json.dumps({"message": "hello"}),
