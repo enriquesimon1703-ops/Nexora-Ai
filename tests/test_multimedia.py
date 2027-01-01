@@ -114,11 +114,14 @@ class MultimediaBridgeTests(unittest.TestCase):
             "1": {"class_type": "KSampler", "inputs": {"steps": 20}},
             "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}"}}
         }
+        schemas = {
+            "/object_info/CLIPTextEncode": {"CLIPTextEncode": {"input": {}}},
+            "/object_info/KSampler": {"KSampler": {"input": {
+                "required": {"steps": ["INT", {}], "seed": ["INT", {}]}
+            }}},
+        }
         with patch.object(multimedia, "engine_status", return_value={"available": True}), \\
-             patch.object(multimedia, "_request_json", side_effect=[
-                 {"KSampler": {"input": {"required": {"steps": ["INT", {}], "seed": ["INT", {}]}}}},
-                 {"CLIPTextEncode": {"input": {}}}
-             ]):
+             patch.object(multimedia, "_request_json", side_effect=lambda path: schemas[path]):
             result = multimedia.check_workflow_dependencies("image", workflow)
         sampler = next(node for node in result["nodes"] if node["class_type"] == "KSampler")
         self.assertEqual(sampler["compatibility"], "incompatible")
