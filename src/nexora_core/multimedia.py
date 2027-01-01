@@ -112,12 +112,56 @@ def validate_workflow(kind: str, workflow: dict[str, Any]) -> dict[str, Any]:
             "prompt_nodes": prompt_nodes, "size_bytes": len(encoded)}
 
 
-def submit_workflow(kind: str, prompt: str, workflow: dict[str, Any]) -> dict[str, Any]:
+def apply_media_preset(workflow: dict[str, Any], settings: dict[str, Any],
+                       node_mapping: dict[str, dict[str, str]]) -> dict[str, Any]:
+    """Apply only explicit, validated preset-to-node/input mappings to a copy."""
+    validate_workflow("image" if "frames" not in settings else "video", workflow)
+    if not isinstance(node_mapping, dict) or len(node_mapping) > 16:
+        raise MediaEngineError("El mapa de nodos debe ser un objeto con hasta 16 asignaciones.")
+    allowed = {"aspect_ratio", "width", "height", "steps", "cfg", "sampler", "seed", "frames"}
+    if set(node_mapping) - allowed or set(node_mapping) - set(settings):
+        raise MediaEngineError("El mapa contiene un parámetro que no existe en el preset.")
+    updated = json.loads(json.dumps(workflow))
+    occupied: set[tuple[str, str]] = set()
+    for setting, target in node_mapping.items():
+        if not isinstance(target, dict) or set(target) != {"node_id", "input"}:
+            raise MediaEngineError(f"La asignación de {setting} debe indicar node_id e input.")
+        node_id, input_name = target["node_id"], target["input"]
+        if not isinstance(node_id, str) or not isinstance(input_name, str):
+            raise MediaEngineError("Los identificadores de nodo y entrada deben ser texto.")
+        node = updated.get(node_id)
+        if not isinstance(node, dict) or not isinstance(node.get("inputs"), dict):
+            raise MediaEngineError(f"No existe el nodo {node_id} o no contiene entradas.")
+        inputs = node["inputs"]
+        if input_name not in inputs:
+            raise MediaEngineError(f"El nodo {node_id} no contiene la entrada {input_name}.")
+        destination = (node_id, input_name)
+        if destination in occupied:
+            raise MediaEngineError("Dos parámetros no pueden modificar la misma entrada.")
+        occupied.add(destination)
+        current = inputs[input_name]
+        value = settings[setting]
+        if setting == "sampler" or setting == "aspect_ratio":
+            if not isinstance(current, str):
+                raise MediaEngineError(f"La entrada {node_id}.{input_name} no es texto.")
+        elif isinstance(current, bool) or not isinstance(current, (int, float)):
+            raise MediaEngineError(f"La entrada {node_id}.{input_name} no es numérica.")
+        inputs[input_name] = value
+    return updated
+
+
+def submit_workflow(kind: str, prompt: str, workflow: dict[str, Any],
+                    preset_settings: dict[str, Any] | None = None,
+                    node_mapping: dict[str, dict[str, str]] | None = None) -> dict[str, Any]:
     """Queue a caller-provided ComfyUI API workflow with a prompt placeholder."""
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT_CHARS:
         raise MediaEngineError("La descripción debe contener entre 1 y 4000 caracteres.")
     validate_workflow(kind, workflow)
-    result = _request("/prompt", {"prompt": _replace_prompt(workflow, prompt.strip())}, timeout=20)
+    prepared = workflow
+    if preset_settings is not None or node_mapping is not None:
+        validated = validate_media_preset(kind, preset_settings)
+        prepared = apply_media_preset(workflow, validated["settings"], node_mapping or {})
+    result = _request("/prompt", {"prompt": _replace_prompt(prepared, prompt.strip())}, timeout=20)
     prompt_id = result.get("prompt_id")
     if not isinstance(prompt_id, str) or not prompt_id or len(prompt_id) > 128:
         raise MediaEngineError("ComfyUI no confirmó la creación de la tarea.")
