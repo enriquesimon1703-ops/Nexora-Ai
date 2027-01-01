@@ -52,6 +52,13 @@ class ConversationStore:
                 settings TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_media_presets_kind ON media_presets(kind, updated_at DESC)")
+            db.execute("""CREATE TABLE IF NOT EXISTS media_jobs (
+                id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('image','video')),
+                prompt TEXT NOT NULL, status TEXT NOT NULL, outputs TEXT NOT NULL DEFAULT '[]',
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_media_jobs_created ON media_jobs(created_at DESC)")
+
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.db_path, timeout=10)
@@ -326,4 +333,65 @@ class ConversationStore:
     def delete_media_preset(self, preset_id: str) -> bool:
         with self._connect() as db:
             cursor = db.execute("DELETE FROM media_presets WHERE id=?", (preset_id,))
+        return cursor.rowcount > 0
+
+
+    def save_media_job(self, job_id: str, kind: str, prompt: str,
+                       status: str = "queued", outputs: list | None = None) -> dict:
+        """Persist local ComfyUI job metadata so the desktop UI can recover history."""
+        if (not isinstance(job_id, str) or not job_id or len(job_id) > 128
+                or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for ch in job_id)
+                or kind not in ("image", "video") or not isinstance(prompt, str)
+                or len(prompt) > 4000 or status not in ("queued", "running", "completed", "failed", "unknown")):
+            raise ValueError("Registro de tarea multimedia no válido.")
+        safe_outputs = outputs if isinstance(outputs, list) else []
+        if len(safe_outputs) > 100:
+            raise ValueError("Demasiados archivos de salida.")
+        encoded = json.dumps(safe_outputs, ensure_ascii=False)
+        if len(encoded.encode("utf-8")) > 64 * 1024:
+            raise ValueError("Los metadatos de salida superan el límite permitido.")
+        now = self._now()
+        with self._connect() as db:
+            existing = db.execute("SELECT created_at FROM media_jobs WHERE id=?", (job_id,)).fetchone()
+            created = existing["created_at"] if existing else now
+            db.execute("""INSERT INTO media_jobs(id,kind,prompt,status,outputs,created_at,updated_at)
+                          VALUES(?,?,?,?,?,?,?)
+                          ON CONFLICT(id) DO UPDATE SET status=excluded.status,
+                          outputs=excluded.outputs, updated_at=excluded.updated_at""",
+                       (job_id, kind, prompt, status, encoded, created, now))
+        return {"job_id": job_id, "kind": kind, "prompt": prompt, "status": status,
+                "outputs": safe_outputs, "created_at": created, "updated_at": now}
+
+    def get_media_job(self, job_id: str) -> dict | None:
+        with self._connect() as db:
+            row = db.execute("SELECT * FROM media_jobs WHERE id=?", (job_id,)).fetchone()
+        if row is None:
+            return None
+        try:
+            outputs = json.loads(row["outputs"])
+        except (TypeError, json.JSONDecodeError):
+            outputs = []
+        return {"job_id": row["id"], "kind": row["kind"], "prompt": row["prompt"],
+                "status": row["status"], "outputs": outputs,
+                "created_at": row["created_at"], "updated_at": row["updated_at"]}
+
+    def list_media_jobs(self, limit: int = 50) -> list[dict]:
+        bounded = max(1, min(int(limit), 100))
+        with self._connect() as db:
+            rows = db.execute("SELECT * FROM media_jobs ORDER BY created_at DESC LIMIT ?",
+                              (bounded,)).fetchall()
+        result = []
+        for row in rows:
+            try:
+                outputs = json.loads(row["outputs"])
+            except (TypeError, json.JSONDecodeError):
+                outputs = []
+            result.append({"job_id": row["id"], "kind": row["kind"], "prompt": row["prompt"],
+                           "status": row["status"], "outputs": outputs,
+                           "created_at": row["created_at"], "updated_at": row["updated_at"]})
+        return result
+
+    def delete_media_job(self, job_id: str) -> bool:
+        with self._connect() as db:
+            cursor = db.execute("DELETE FROM media_jobs WHERE id=?", (job_id,))
         return cursor.rowcount > 0
