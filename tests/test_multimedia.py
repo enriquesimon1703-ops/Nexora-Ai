@@ -81,7 +81,7 @@ class MultimediaBridgeTests(unittest.TestCase):
             "2": {"class_type": "KSampler", "inputs": {"model": ["1", 0]}},
             "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}"}}
         }
-        with patch.object(multimedia, "engine_status", return_value={"available": True}), \\
+        with patch.object(multimedia, "engine_status", return_value={"available": True}), \
              patch.object(multimedia, "_request_json", side_effect=[
                  ["base.safetensors", "other.safetensors"],
                  {"CheckpointLoaderSimple": {"input": {}}},
