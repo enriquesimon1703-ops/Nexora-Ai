@@ -98,6 +98,8 @@ def generate_image(
     models_dir = vision_root / "models"
     output_dir = vision_root / "output"
 
+    if runtime_dir.is_symlink() or models_dir.is_symlink():
+        raise VisionGenerationError("Las carpetas administradas de Vision no pueden ser enlaces simbólicos.")
     executable_path = runtime_dir / "sd-cli.exe"
     executable = _managed_file(executable_path, runtime_dir, {".exe"})
     if executable.name != "sd-cli.exe":
@@ -110,7 +112,13 @@ def generate_image(
         raise VisionGenerationError("La ruta del modelo no es válida.")
     model_path = _managed_file(models_dir / relative_model, models_dir, ALLOWED_MODEL_SUFFIXES)
 
+    if output_dir.is_symlink():
+        raise VisionGenerationError("La carpeta de salida de Vision no puede ser un enlace simbólico.")
     output_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        output_dir.resolve(strict=True).relative_to(vision_root.resolve(strict=True))
+    except (OSError, ValueError):
+        raise VisionGenerationError("La carpeta de salida debe permanecer dentro de Vision.") from None
     output = output_dir / f"{uuid.uuid4()}.png"
     command = build_generation_command(
         executable, model_path, output, prompt,
