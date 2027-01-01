@@ -811,6 +811,79 @@ window.addEventListener("pywebviewready", () => {
   function selectedProfile() {
     return profiles.find(item => item.id === profileSelect.value) || null;
   }
+  const mappingFields = [
+    ["aspect_ratio", "Relación de aspecto", "text"],
+    ["width", "Ancho", "number"], ["height", "Alto", "number"],
+    ["steps", "Steps", "number"], ["cfg", "CFG", "number"],
+    ["sampler", "Sampler", "text"], ["seed", "Seed", "number"],
+    ["frames", "Frames", "number"]
+  ];
+  function currentNodeMapping() {
+    try {
+      const parsed = JSON.parse($("media-node-mapping").value || "{}");
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch { return {}; }
+  }
+  function renderMappingEditor(workflow, preferredMapping = currentNodeMapping()) {
+    const host = $("media-mapping-controls");
+    const fields = mappingFields.filter(([key]) => key !== "frames" || $("media-kind").value === "video");
+    const nodes = Object.entries(workflow || {}).filter(([, node]) =>
+      node && typeof node === "object" && node.inputs && typeof node.inputs === "object" && !Array.isArray(node.inputs));
+    host.replaceChildren();
+    if (!nodes.length) {
+      host.textContent = "Carga un workflow para crear las vinculaciones.";
+      $("media-mapping-count").textContent = "0 vinculados";
+      return;
+    }
+    for (const [field, label, expected] of fields) {
+      const row = document.createElement("label");
+      row.className = "node-mapping-row";
+      const caption = document.createElement("span");
+      caption.textContent = label;
+      const select = document.createElement("select");
+      select.dataset.mappingField = field;
+      const none = document.createElement("option");
+      none.value = "";
+      none.textContent = "Sin asignar";
+      select.append(none);
+      for (const [nodeId, node] of nodes) {
+        for (const [inputName, inputValue] of Object.entries(node.inputs)) {
+          const compatible = expected === "number"
+            ? typeof inputValue === "number" && Number.isFinite(inputValue)
+            : typeof inputValue === "string";
+          if (!compatible) continue;
+          const option = document.createElement("option");
+          option.value = JSON.stringify({node_id: String(nodeId), input: inputName});
+          option.textContent = nodeId + " · " + (node.class_type || "Nodo") + " → " + inputName;
+          select.append(option);
+        }
+      }
+      const current = preferredMapping[field];
+      if (current && typeof current.node_id === "string" && typeof current.input === "string") {
+        const encoded = JSON.stringify(current);
+        if ([...select.options].some(option => option.value === encoded)) select.value = encoded;
+      }
+      select.addEventListener("change", () => {
+        const mapping = {};
+        for (const control of host.querySelectorAll("select[data-mapping-field]")) {
+          if (!control.value) continue;
+          mapping[control.dataset.mappingField] = JSON.parse(control.value);
+        }
+        $("media-node-mapping").value = JSON.stringify(mapping, null, 2);
+        $("media-mapping-count").textContent = Object.keys(mapping).length + " vinculados";
+      });
+      row.append(caption, select);
+      if (select.options.length === 1) {
+        select.disabled = true;
+        const hint = document.createElement("small");
+        hint.textContent = "No hay entradas compatibles";
+        row.append(hint);
+      }
+      host.append(row);
+    }
+    const count = Object.keys(preferredMapping || {}).length;
+    $("media-mapping-count").textContent = count + " vinculados";
+  }
   function renderNodeCatalog(workflow) {
     const lines = Object.entries(workflow || {}).map(([id, node]) => {
       const type = typeof node?.class_type === "string" ? node.class_type : "Nodo";
@@ -818,6 +891,7 @@ window.addEventListener("pywebviewready", () => {
       return id + " · " + type + " → " + (inputs.length ? inputs.join(", ") : "sin entradas");
     });
     $("media-node-catalog").textContent = lines.length ? lines.join("\n") : "No se encontraron nodos.";
+    renderMappingEditor(workflow);
   }
   async function readSelectedWorkflow() {
     if (activeWorkflow) return activeWorkflow;
@@ -857,6 +931,7 @@ window.addEventListener("pywebviewready", () => {
     activeWorkflow = profile.workflow;
     renderNodeCatalog(activeWorkflow);
     $("media-kind").value = profile.kind;
+    renderMappingEditor(activeWorkflow);
     $("media-profile-name").value = profile.name;
     $("media-workflow").value = "";
     setMessage("Perfil cargado: " + profile.name + " · " + Object.keys(profile.workflow).length + " nodos.");
@@ -909,7 +984,11 @@ window.addEventListener("pywebviewready", () => {
     $("media-seed").value = settings.seed ?? -1;
     $("media-frames").value = settings.frames ?? 49;
     $("media-node-mapping").value = JSON.stringify(settings.node_mapping ?? {}, null, 2);
+    if (activeWorkflow) renderMappingEditor(activeWorkflow, settings.node_mapping ?? {});
   }
+  $("media-node-mapping").addEventListener("change", () => {
+    if (activeWorkflow) renderMappingEditor(activeWorkflow, currentNodeMapping());
+  });
   async function refreshPresets() {
     const response = await api("/api/v1/media/presets", { cache: "no-store" });
     const data = await response.json();
@@ -1008,8 +1087,9 @@ window.addEventListener("pywebviewready", () => {
       file.text().then(raw => {
         const workflow = JSON.parse(raw);
         if (!workflow || typeof workflow !== "object" || Array.isArray(workflow)) throw new Error("JSON de workflow no válido.");
+        activeWorkflow = workflow;
         renderNodeCatalog(workflow);
-        setMessage("Workflow listo. Consulta los nodos y entradas para crear tus vinculaciones.");
+        setMessage("Workflow listo. Ya puedes vincular visualmente los parámetros compatibles.");
       }).catch(error => setMessage(error.message || "No se pudo leer el workflow."));
     }
   });
