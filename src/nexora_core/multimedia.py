@@ -122,8 +122,11 @@ def check_workflow_dependencies(kind: str, workflow: dict[str, Any]) -> dict[str
     for class_type in report.get("node_types", [])[:200]:
         try:
             info = _request_json("/object_info/" + quote(str(class_type), safe=""))
-            exists = isinstance(info, dict) and str(class_type) in info
-            node_info = info.get(str(class_type), {}) if exists else {}
+            # ComfyUI versions differ: /object_info/<class> may return either
+            # a class-keyed mapping or the node schema directly.
+            wrapped = isinstance(info, dict) and str(class_type) in info
+            exists = isinstance(info, dict) and (wrapped or "input" in info)
+            node_info = info.get(str(class_type), {}) if wrapped else (info if exists else {})
             schema = node_info.get("input", {}) if isinstance(node_info, dict) else {}
             required = schema.get("required") if isinstance(schema, dict) else None
             matching_nodes = [
@@ -618,7 +621,15 @@ def job_status(job_id: str) -> dict[str, Any]:
     if not isinstance(job_id, str) or not job_id or len(job_id) > 128 or any(
             char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for char in job_id):
         raise MediaEngineError("Identificador de tarea no válido.")
-    history = _request("/history/" + quote(job_id, safe=""))
+    try:
+        history = _request("/history/" + quote(job_id, safe=""))
+    except MediaEngineError:
+        try:
+            queue_state = _queue_position(job_id)
+        except MediaEngineError:
+            queue_state = {"status": "unknown", "queue_position": None, "queue_total": None,
+                           "engine_reachable": False}
+        return {"job_id": job_id, **queue_state, "outputs": [], "local_only": True}
     item = history.get(job_id)
     if not isinstance(item, dict):
         try:
