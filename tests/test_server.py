@@ -77,6 +77,23 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)["diagnostics"], report)
 
+    def test_media_checkpoint_catalog_lists_safe_local_models(self):
+        with patch("nexora_core.server.multimedia._request_json",
+                   return_value=["sdxl/base.safetensors", "../outside.safetensors",
+                                 "/absolute.safetensors", "sd15.safetensors"]):
+            status, body = self.request(
+                "GET", "/api/v1/media/checkpoints", headers=self.auth_headers()
+            )
+        self.assertEqual(status, 200)
+        payload = json.loads(body)
+        self.assertEqual(payload["count"], 2)
+        self.assertEqual(payload["checkpoints"],
+                         ["sd15.safetensors", "sdxl/base.safetensors"])
+
+    def test_media_checkpoint_catalog_requires_authentication(self):
+        status, _ = self.request("GET", "/api/v1/media/checkpoints")
+        self.assertEqual(status, 401)
+
     def test_media_starter_workflow_requires_checkpoint_in_local_catalog(self):
         with patch("nexora_core.server.multimedia._request_json", return_value=["demo.safetensors"]):
             status, body = self.request(
