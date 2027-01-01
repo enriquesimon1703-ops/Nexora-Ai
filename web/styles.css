@@ -155,3 +155,5 @@
 .media-library-card input,.media-library-card select{width:100%;min-width:0;border:1px solid #30374b;border-radius:7px;padding:8px;background:#0c111c;color:#e9edfa;font:inherit;font-size:10px}
 .media-library-card select[multiple]{min-height:58px}
 @media(max-width:420px){.media-library-collection-create{grid-template-columns:1fr}}
+
+.media-image-editor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px;border:1px solid #35415a;border-radius:8px;background:#0c1422}.media-image-editor input,.media-image-editor select{min-width:0;width:100%;border:1px solid #30374b;border-radius:7px;padding:7px;background:#0c111c;color:#e9edfa;font:inherit;font-size:10px}.media-image-editor button{grid-column:1/-1}
