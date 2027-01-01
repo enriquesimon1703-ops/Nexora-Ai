@@ -58,6 +58,13 @@ class ConversationStore:
                 created_at TEXT NOT NULL, updated_at TEXT NOT NULL
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_media_jobs_created ON media_jobs(created_at DESC)")
+            db.execute("""CREATE TABLE IF NOT EXISTS media_assets (
+                id TEXT PRIMARY KEY, job_id TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('image','video')),
+                prompt TEXT NOT NULL, filename TEXT NOT NULL UNIQUE, mime_type TEXT NOT NULL,
+                size INTEGER NOT NULL, created_at TEXT NOT NULL
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_media_assets_created ON media_assets(created_at DESC)")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_media_assets_kind_created ON media_assets(kind, created_at DESC)")
 
 
     def _connect(self) -> sqlite3.Connection:
@@ -395,4 +402,57 @@ class ConversationStore:
     def delete_media_job(self, job_id: str) -> bool:
         with self._connect() as db:
             cursor = db.execute("DELETE FROM media_jobs WHERE id=?", (job_id,))
+        return cursor.rowcount > 0
+
+    def save_media_asset(self, asset_id: str, job_id: str, kind: str, prompt: str,
+                         filename: str, mime_type: str, size: int) -> dict:
+        """Persist metadata for a media file copied into NEXORA's private library."""
+        try:
+            uuid.UUID(asset_id)
+        except (ValueError, AttributeError):
+            raise ValueError("Identificador de archivo no válido.") from None
+        if (not isinstance(job_id, str) or not job_id or len(job_id) > 128
+                or kind not in ("image", "video") or not isinstance(prompt, str)
+                or len(prompt) > 4000 or not isinstance(filename, str)
+                or filename != asset_id + (".png" if mime_type == "image/png" else
+                    ".jpg" if mime_type == "image/jpeg" else ".webp" if mime_type == "image/webp" else
+                    ".gif" if mime_type == "image/gif" else ".mp4" if mime_type == "video/mp4" else
+                    ".webm" if mime_type == "video/webm" else "")
+                or mime_type not in ("image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/webm")
+                or not isinstance(size, int) or isinstance(size, bool) or not 1 <= size <= 100 * 1024 * 1024):
+            raise ValueError("Metadatos de archivo multimedia no válidos.")
+        if (kind == "image") != mime_type.startswith("image/"):
+            raise ValueError("El tipo de archivo no coincide con la categoría.")
+        now = self._now()
+        with self._connect() as db:
+            db.execute("""INSERT INTO media_assets(id,job_id,kind,prompt,filename,mime_type,size,created_at)
+                          VALUES(?,?,?,?,?,?,?,?)""",
+                       (asset_id, job_id, kind, prompt, filename, mime_type, size, now))
+        return {"id": asset_id, "job_id": job_id, "kind": kind, "prompt": prompt,
+                "filename": filename, "mime_type": mime_type, "size": size, "created_at": now}
+
+    def get_media_asset(self, asset_id: str) -> dict | None:
+        with self._connect() as db:
+            row = db.execute("SELECT * FROM media_assets WHERE id=?", (asset_id,)).fetchone()
+        return dict(row) if row else None
+
+    def list_media_assets(self, kind: str | None = None, query: str = "", limit: int = 50) -> list[dict]:
+        bounded = max(1, min(int(limit), 100))
+        clauses, params = [], []
+        if kind in ("image", "video"):
+            clauses.append("kind=?")
+            params.append(kind)
+        if query:
+            escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            clauses.append("(prompt LIKE ? ESCAPE '\\\\' OR filename LIKE ? ESCAPE '\\\\')")
+            params.extend(("%" + escaped + "%", "%" + escaped + "%"))
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        with self._connect() as db:
+            rows = db.execute("SELECT * FROM media_assets" + where + " ORDER BY created_at DESC LIMIT ?",
+                              (*params, bounded)).fetchall()
+        return [dict(row) for row in rows]
+
+    def delete_media_asset(self, asset_id: str) -> bool:
+        with self._connect() as db:
+            cursor = db.execute("DELETE FROM media_assets WHERE id=?", (asset_id,))
         return cursor.rowcount > 0
