@@ -658,3 +658,26 @@ class ConversationStore:
         except (TypeError, json.JSONDecodeError):
             return False
         return isinstance(permissions, list) and permission in permissions
+
+    def update_paired_device_permissions(self, device_id: str,
+                                         permissions: list[str]) -> dict | None:
+        clean_id = self._validate_device_id(device_id)
+        if (not isinstance(permissions, list) or len(permissions) > 1
+                or any(not isinstance(item, str) or item not in self.DEVICE_PERMISSIONS
+                       for item in permissions)
+                or len(set(permissions)) != len(permissions)):
+            raise ValueError("Permisos de dispositivo no válidos.")
+        encoded = json.dumps(sorted(permissions))
+        now = self._now()
+        with self._connect() as db:
+            cursor = db.execute(
+                """UPDATE paired_devices SET permissions=?, updated_at=?
+                   WHERE id=? AND status='active'""",
+                (encoded, now, clean_id),
+            )
+            if cursor.rowcount != 1:
+                return None
+            row = db.execute("SELECT * FROM paired_devices WHERE id=?", (clean_id,)).fetchone()
+        item = dict(row)
+        item["permissions"] = json.loads(item["permissions"])
+        return item
