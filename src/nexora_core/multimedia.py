@@ -160,7 +160,8 @@ def submit_workflow(kind: str, prompt: str, workflow: dict[str, Any],
     prepared = workflow
     if preset_settings is not None or node_mapping is not None:
         validated = validate_media_preset(kind, preset_settings)
-        prepared = apply_media_preset(workflow, validated["settings"], node_mapping or {})
+        mapping = node_mapping if node_mapping is not None else validated["settings"].get("node_mapping", {})
+        prepared = apply_media_preset(workflow, validated["settings"], mapping)
     result = _request("/prompt", {"prompt": _replace_prompt(prepared, prompt.strip())}, timeout=20)
     prompt_id = result.get("prompt_id")
     if not isinstance(prompt_id, str) or not prompt_id or len(prompt_id) > 128:
@@ -203,6 +204,7 @@ def validate_media_preset(kind: str, settings: dict[str, Any]) -> dict[str, Any]
     allowed = {"aspect_ratio", "width", "height", "steps", "cfg", "sampler", "seed"}
     if kind == "video":
         allowed.add("frames")
+    allowed.add("node_mapping")
     if set(settings) - allowed:
         raise MediaEngineError("El preset contiene parámetros desconocidos.")
     ratio = settings.get("aspect_ratio", "16:9")
@@ -235,6 +237,17 @@ def validate_media_preset(kind: str, settings: dict[str, Any]) -> dict[str, Any]
         if isinstance(frames, bool) or not isinstance(frames, int) or not 1 <= frames <= 240:
             raise MediaEngineError("La cantidad de frames debe estar entre 1 y 240.")
         clean["frames"] = frames
+    mapping = settings.get("node_mapping", {})
+    mapping_fields = {"aspect_ratio", "width", "height", "steps", "cfg", "sampler", "seed", "frames"}
+    if not isinstance(mapping, dict) or len(mapping) > 16 or set(mapping) - mapping_fields:
+        raise MediaEngineError("El mapa de nodos del preset no es válido.")
+    for field, target in mapping.items():
+        if field not in clean or not isinstance(target, dict) or set(target) != {"node_id", "input"}:
+            raise MediaEngineError(f"La asignación de {field} no es válida para este preset.")
+        if (not isinstance(target["node_id"], str) or not target["node_id"] or len(target["node_id"]) > 64
+                or not isinstance(target["input"], str) or not target["input"] or len(target["input"]) > 80):
+            raise MediaEngineError(f"La asignación de {field} contiene un nodo o entrada no válidos.")
+    clean["node_mapping"] = mapping
     return {"valid": True, "kind": kind, "settings": clean}
 
 
