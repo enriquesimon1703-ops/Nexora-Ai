@@ -49,7 +49,12 @@ class InMemoryRelayMailbox:
         kept: deque[tuple[dict[str, Any], int]] = deque()
         for item, size in self._messages:
             expiry = datetime.fromisoformat(item["expires_at"].replace("Z", "+00:00"))
-            if expiry > now and self.sessions.status(item["session_id"]) == "active":
+            try:
+                self.sessions.get_active(item["session_id"], now=now)
+                session_active = True
+            except SessionError:
+                session_active = False
+            if expiry > now and session_active:
                 kept.append((item, size))
             else:
                 self._queued_bytes -= size
