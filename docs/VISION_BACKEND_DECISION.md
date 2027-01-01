@@ -59,6 +59,14 @@ NEXORA Core now exposes authenticated `GET /api/v1/vision/backend`. It checks on
 
 The inventory is read-only: it does not execute the binary, load model weights, download files, or claim that the model is compatible. The Vision panel displays this inventory alongside the existing PyTorch diagnostics. Tests cover missing files, recognized files, ignored file types, authentication, and the permanently false generation flag.
 
+## CLI adapter prototype
+
+The repository now contains `src/nexora_core/vision_runner.py`, a first managed-process adapter based on the upstream CLI form (`sd-cli.exe -m MODEL -p PROMPT -W WIDTH -H HEIGHT --steps N -o OUTPUT`). It uses an argument array with `shell=False`, bounded prompt/dimensions/steps/seed, a 15-minute timeout, NEXORA-managed input/output folders, and image validation before returning bytes. Model inventory entries expose a relative path so a future UI can select nested files without accepting arbitrary paths.
+
+Unit tests mock the child process and validate command construction, limits, output verification, and path traversal rejection. This is **not yet an enabled generation feature**: the API and UI do not launch it, no executable or model weights are packaged, and the real RX 7900 XTX/Vulkan acceptance test remains mandatory.
+
+Upstream CLI reference: https://github.com/leejet/stable-diffusion.cpp/blob/master/examples/cli/README.md
+
 ## Current status
 
 - Backend candidate selected for investigation: stable-diffusion.cpp + Vulkan.
