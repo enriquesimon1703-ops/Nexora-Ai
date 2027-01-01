@@ -85,9 +85,9 @@ class MultimediaBridgeTests(unittest.TestCase):
         with patch.object(multimedia, "engine_status", return_value={"available": True}), \
              patch.object(multimedia, "_request_json", side_effect=[
                  ["base.safetensors", "other.safetensors"],
+                 {"CLIPTextEncode": {"input": {}}},
                  {"CheckpointLoaderSimple": {"input": {}}},
-                 {"KSampler": {"input": {}}},
-                 {"CLIPTextEncode": {"input": {}}}
+                 {"KSampler": {"input": {}}}
              ]):
             result = multimedia.check_workflow_dependencies("image", workflow)
         self.assertEqual(result["models"][0]["status"], "available")
@@ -104,8 +104,8 @@ class MultimediaBridgeTests(unittest.TestCase):
         with patch.object(multimedia, "engine_status", return_value={"available": True}), \
              patch.object(multimedia, "_request_json", side_effect=[
                  ["base.safetensors"],
-                 {"CheckpointLoaderSimple": {"input": {}}},
-                 {"CLIPTextEncode": {"input": {}}}
+                 {"CLIPTextEncode": {"input": {}}},
+                 {"CheckpointLoaderSimple": {"input": {}}}
              ]):
             result = multimedia.check_workflow_dependencies("image", workflow)
         self.assertEqual(result["models"][0]["status"], "available")
