@@ -164,7 +164,8 @@ def check_workflow_dependencies(kind: str, workflow: dict[str, Any]) -> dict[str
             "models_unverified": sum(item["status"] != "available" for item in model_results),
             "nodes_found": sum(item["status"] == "available" for item in node_results),
             "nodes_unverified": sum(item["status"] != "available" for item in node_results),
-            "nodes_incompatible": sum(item.get("compatibility") == "incompatible" for item in node_results)
+            "nodes_incompatible": sum(item.get("compatibility") == "incompatible" for item in node_results),
+            "nodes_schema_unverified": sum(item.get("compatibility") == "unknown" for item in node_results)
         },
         "limitations": [
             "Un modelo no encontrado puede estar en otra carpeta o usar un nombre distinto; no se descarga automáticamente.",
@@ -228,6 +229,13 @@ def build_media_setup_plan(kind: str, workflow: dict[str, Any]) -> dict[str, Any
                 "title": "Completar entradas del nodo: " + class_type,
                 "detail": "El workflow no incluye estas entradas obligatorias según el esquema local: " + missing + ". Edita el workflow en ComfyUI y vuelve a analizarlo.",
             })
+        elif node.get("compatibility") != "compatible":
+            steps.append({
+                "id": "node-schema-" + str(index),
+                "status": "manual_review",
+                "title": "Revisar entradas del nodo: " + class_type,
+                "detail": "El nodo existe, pero ComfyUI no expuso un esquema verificable de sus entradas obligatorias. Comprueba el workflow en ComfyUI antes de considerarlo listo.",
+            })
 
     for candidate in inspection.get("custom_node_candidates", [])[:100]:
         if not any(candidate == item.get("class_type") for item in dependencies.get("nodes", [])):
@@ -243,7 +251,7 @@ def build_media_setup_plan(kind: str, workflow: dict[str, Any]) -> dict[str, Any
     complete = bool(dependencies.get("available")) and not any(
         item.get("status") != "available" for item in dependencies.get("models", [])
     ) and not any(
-        item.get("status") != "available" or item.get("compatibility") == "incompatible"
+        item.get("status") != "available" or item.get("compatibility") != "compatible"
         for item in dependencies.get("nodes", [])
     )
     if complete:
