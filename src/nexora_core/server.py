@@ -253,6 +253,8 @@ class NexoraHandler(BaseHTTPRequestHandler):
             try:
                 result = multimedia.job_status(job_id)
                 saved = self.server.store.get_media_job(job_id)
+                if result.get("engine_reachable") is False:
+                    result["status_note"] = "ComfyUI no está disponible; se conserva el último estado conocido."
                 if saved:
                     result = {**saved, **result}
                     self.server.store.save_media_job(
