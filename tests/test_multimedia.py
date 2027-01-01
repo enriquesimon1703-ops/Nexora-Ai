@@ -75,6 +75,51 @@ class MultimediaBridgeTests(unittest.TestCase):
         with self.assertRaises(multimedia.MediaEngineError):
             multimedia.inspect_workflow("image", {"1": {"inputs": {"text": "fixed"}}})
 
+    def test_dependency_check_confirms_local_checkpoint_and_node(self):
+        inspection = {
+            "valid": True, "model_references": [
+                {"node_id": "1", "input": "ckpt_name", "value": "base.safetensors"}
+            ],
+            "node_types": ["CheckpointLoaderSimple", "KSampler"]
+        }
+        with patch.object(multimedia, "engine_status", return_value={"available": True}), \\
+             patch.object(multimedia, "_request_json", side_effect=[
+                 ["base.safetensors", "other.safetensors"],
+                 {"CheckpointLoaderSimple": {"input": {}}},
+                 {"KSampler": {"input": {}}}
+             ]):
+            result = multimedia.check_workflow_dependencies(inspection)
+        self.assertEqual(result["models"][0]["status"], "available")
+        self.assertEqual(result["summary"]["models_found"], 1)
+        self.assertEqual(result["summary"]["nodes_found"], 2)
+
+    def test_dependency_check_does_not_claim_unknown_model_is_installed(self):
+        inspection = {
+            "valid": True, "model_references": [
+                {"node_id": "1", "input": "ckpt_name", "value": "missing.safetensors"},
+                {"node_id": "2", "input": "custom_model", "value": "mystery.bin"}
+            ],
+            "node_types": ["UnknownCustomNode"]
+        }
+        with patch.object(multimedia, "engine_status", return_value={"available": True}), \\
+             patch.object(multimedia, "_request_json", side_effect=[
+                 ["available.safetensors"], {}
+             ]):
+            result = multimedia.check_workflow_dependencies(inspection)
+        self.assertEqual(result["models"][0]["status"], "missing_or_unverified")
+        self.assertEqual(result["models"][1]["status"], "unknown")
+        self.assertEqual(result["nodes"][0]["status"], "unknown")
+
+    def test_dependency_check_reports_engine_unavailable(self):
+        with patch.object(multimedia, "engine_status", return_value={"available": False}):
+            result = multimedia.check_workflow_dependencies({"valid": True})
+        self.assertFalse(result["available"])
+        self.assertEqual(result["models"], [])
+
+    def test_dependency_check_rejects_unvalidated_inspection(self):
+        with self.assertRaises(multimedia.MediaEngineError):
+            multimedia.check_workflow_dependencies({"valid": False})
+
     def test_submission_requires_prompt_placeholder(self):
         with patch.object(multimedia, "_request") as request:
             with self.assertRaises(multimedia.MediaEngineError):
