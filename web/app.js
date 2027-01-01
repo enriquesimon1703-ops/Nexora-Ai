@@ -512,6 +512,9 @@ function renderVisionBackend(info) {
   set("vision-engine-status", states[info?.status] || "Estado desconocido");
   set("vision-model-count", String(info?.model_count || 0));
   set("vision-engine-generation", info?.generation_available ? "Disponible" : "No disponible");
+  set("vision-engine-platform", (info?.platform || "—") + " · " + (info?.architecture || "—"));
+  set("vision-engine-disk", formatVisionBytes(info?.free_disk_bytes));
+  set("vision-engine-next", info?.next_step || "No hay siguiente paso disponible.");
   set("vision-engine-note", info?.note || "No se pudo validar el motor.");
   const list = $("vision-model-list");
   list.replaceChildren();
