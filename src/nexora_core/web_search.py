@@ -31,7 +31,11 @@ class _NoRedirect(HTTPRedirectHandler):
 def _validate_public_url(url: str) -> str:
     if not isinstance(url, str) or len(url) > 2048:
         raise WebSearchError("La dirección web no es válida.")
-    parsed = urlparse(url.strip())
+    try:
+        parsed = urlparse(url.strip())
+        port = parsed.port
+    except ValueError:
+        raise WebSearchError("La dirección web no es válida.") from None
     if (parsed.scheme not in {"http", "https"} or not parsed.hostname
             or parsed.username or parsed.password
             or (port is not None and port not in (80, 443))):
@@ -111,7 +115,7 @@ class _TextParser(HTMLParser):
         if tag in {"script", "style", "noscript", "svg"}:
             self.skip_depth += 1
         if tag in {"p", "br", "div", "li", "h1", "h2", "h3", "section"}:
-            self.parts.append("\\n")
+            self.parts.append("\n")
 
     def handle_endtag(self, tag):
         if tag == "title":
@@ -119,13 +123,13 @@ class _TextParser(HTMLParser):
         if tag in {"script", "style", "noscript", "svg"} and self.skip_depth:
             self.skip_depth -= 1
         if tag in {"p", "br", "div", "li", "h1", "h2", "h3", "section"}:
-            self.parts.append("\\n")
+            self.parts.append("\n")
 
     def handle_data(self, data):
         if self.in_title:
             self.title.append(data)
         if not self.skip_depth:
-            self.parts.append(data)
+            self.parts.append("\n")
 
 
 def search_web(query: str, limit: int = 5) -> list[dict[str, str]]:
@@ -161,7 +165,7 @@ def read_webpage(url: str) -> dict[str, str]:
     parser = _TextParser()
     parser.feed(raw.decode(charset, errors="replace"))
     title = " ".join(" ".join(parser.title).split())[:240]
-    text = re.sub(r"[ \\t]+", " ", "".join(parser.parts))
-    text = re.sub(r"\\n{3,}", "\\n\\n", text).strip()
+    text = re.sub(r"[ \t]+", " ", "".join(parser.parts))
+    text = re.sub(r"\n{3,}", "\n\n", text)
     return {"title": title, "url": url, "text": text[:MAX_TEXT_CHARS],
             "truncated": "true" if len(text) > MAX_TEXT_CHARS else "false"}
