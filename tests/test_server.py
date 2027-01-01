@@ -3,6 +3,7 @@ import os
 import threading
 import tempfile
 import unittest
+from unittest.mock import patch
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 
@@ -57,6 +58,24 @@ class CoreApiTests(unittest.TestCase):
         payload = json.loads(body)
         self.assertFalse(payload["model"]["ready"])
         self.assertEqual(payload["model"]["status"], "not_configured")
+
+    def test_media_diagnostics_requires_authentication(self):
+        status, _ = self.request("GET", "/api/v1/media/diagnostics")
+        self.assertEqual(status, 401)
+
+    def test_media_diagnostics_returns_local_report(self):
+        report = {
+            "available": True, "provider": "ComfyUI", "local_only": True,
+            "devices": [{"name": "Test GPU", "vram_total_bytes": 1024}],
+            "models": [{"folder": "checkpoints", "label": "Checkpoints",
+                        "status": "available", "count": 1, "examples": ["test.safetensors"]}],
+            "limitations": ["Solo lectura."],
+        }
+        with patch("nexora_core.server.multimedia.engine_diagnostics", return_value=report):
+            status, body = self.request("GET", "/api/v1/media/diagnostics",
+                                        headers=self.auth_headers())
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["diagnostics"], report)
 
     def test_chat_requires_authentication(self):
         status, _ = self.request("POST", "/api/v1/chat",
