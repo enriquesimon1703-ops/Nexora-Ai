@@ -28,6 +28,7 @@ class VisionRunnerTests(unittest.TestCase):
         self.assertEqual(command[command.index("-W") + 1], "768")
         self.assertEqual(command[command.index("-H") + 1], "512")
         self.assertEqual(command[command.index("--steps") + 1], "24")
+        self.assertEqual(command[command.index("--seed") + 1], "123")
         self.assertEqual(command[command.index("-n") + 1], "blur")
 
     def test_command_rejects_invalid_dimensions_and_prompt(self):
