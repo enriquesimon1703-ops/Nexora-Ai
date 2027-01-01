@@ -1286,9 +1286,36 @@ window.addEventListener("pywebviewready", () => {
     $("media-node-catalog").textContent = lines.length ? lines.join("\n") : "No se encontraron nodos.";
     renderMappingEditor(workflow);
   }
+  async function refreshStarterCheckpoints() {
+    if (!state.token) { showConnection(); setMessage("Conecta primero NEXORA Core."); return; }
+    const refresh = $("media-starter-refresh");
+    const select = $("media-starter-checkpoint");
+    const status = $("media-starter-status");
+    refresh.disabled = true;
+    status.textContent = "Consultando el catálogo local de ComfyUI…";
+    try {
+      const response = await api("/api/v1/media/checkpoints", { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message || "No se pudo consultar el catálogo.");
+      const previous = select.value;
+      select.replaceChildren(new Option(data.checkpoints.length
+        ? "Selecciona un modelo instalado…" : "No hay checkpoints instalados", ""));
+      for (const name of data.checkpoints) select.add(new Option(name, name));
+      if (data.checkpoints.includes(previous)) select.value = previous;
+      status.textContent = data.count
+        ? data.count + " checkpoint(s) detectados en ComfyUI local."
+        : "ComfyUI respondió, pero no hay checkpoints instalados en su catálogo.";
+      setMessage(status.textContent);
+    } catch (error) {
+      select.replaceChildren(new Option("No se pudo cargar el catálogo", ""));
+      status.textContent = error.message || "No se pudo consultar ComfyUI.";
+      setMessage(status.textContent);
+    } finally { refresh.disabled = false; }
+  }
+  $("media-starter-refresh").addEventListener("click", refreshStarterCheckpoints);
   $("media-starter-create").addEventListener("click", async () => {
     if (!state.token) { showConnection(); setMessage("Conecta primero NEXORA Core."); return; }
-    const checkpoint = $("media-starter-checkpoint").value.trim();
+    const checkpoint = $("media-starter-checkpoint").value;
     if (!checkpoint) { setMessage("Escribe el nombre exacto de un checkpoint instalado."); return; }
     const create = $("media-starter-create");
     create.disabled = true;
