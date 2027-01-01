@@ -369,11 +369,11 @@ class ConversationStore:
 
     def save_media_job(self, job_id: str, kind: str, prompt: str,
                        status: str = "queued", outputs: list | None = None) -> dict:
-        """Persist local ComfyUI job metadata so the desktop UI can recover history."""
+        """Persist local media job metadata so the desktop UI can recover history."""
         if (not isinstance(job_id, str) or not job_id or len(job_id) > 128
                 or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for ch in job_id)
                 or kind not in ("image", "video") or not isinstance(prompt, str)
-                or len(prompt) > 4000 or status not in ("queued", "running", "completed", "failed", "unknown")):
+                or len(prompt) > 4000 or status not in ("queued", "running", "completed", "failed", "cancelled", "unknown")):
             raise ValueError("Registro de tarea multimedia no válido.")
         safe_outputs = outputs if isinstance(outputs, list) else []
         if len(safe_outputs) > 100:
