@@ -19,9 +19,15 @@ def inspect_setup(data_dir: Path) -> dict[str, Any]:
     folders: dict[str, dict[str, Any]] = {}
     for name in VISION_FOLDERS:
         folder = root / name
-        safe = not folder.is_symlink()
-        exists = folder.is_dir() and safe
-        folders[name] = {"ready": exists, "status": "ready" if exists else "missing" if not folder.exists() else "unsafe"}
+        if folder.is_symlink():
+            status = "unsafe"
+        elif folder.is_dir():
+            status = "ready"
+        elif folder.exists():
+            status = "unsafe"
+        else:
+            status = "missing"
+        folders[name] = {"ready": status == "ready", "status": status}
     return {
         "root": "vision",
         "ready": all(item["ready"] for item in folders.values()),
