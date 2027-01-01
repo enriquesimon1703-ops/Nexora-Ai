@@ -116,6 +116,10 @@ Initial limits:
 
 The desktop decrypts and validates the inner request, checks device status and permission, applies local request-size limits, and only then calls the loopback API. The phone verifies the response belongs to the active paired session before displaying it.
 
+### Current implementation boundary
+
+`nexora_core.relay_envelope.validate_opaque_envelope` performs strict structural checks on the outer envelope: exact field allowlist, protocol version, opaque identifier shape, distinct sender/recipient, positive sequence, timezone-aware expiry within 30 seconds, base64url ciphertext shape, and a 256 KiB serialized-size ceiling. It does **not** authenticate the sender, decrypt ciphertext, prevent replay by itself, enforce device permissions, or transmit data. Those checks require the reviewed cryptographic/session layer and desktop authorization agent; this validator must never be treated as proof of trust.
+
 ## 5. Authorization model
 
 Permissions are explicit, versioned, and evaluated on the desktop for every operation.
