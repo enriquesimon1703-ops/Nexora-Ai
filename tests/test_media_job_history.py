@@ -59,6 +59,34 @@ class MediaJobHistoryTests(unittest.TestCase):
                 asset_id, "job_123", "image", "prompt", asset_id + ".mp4", "video/mp4", 100
             )
 
+    def test_media_asset_favorites_tags_and_collections_survive_reopen(self):
+        asset_id = "4f64e92d-a9c0-4f1f-9c0d-0a2e6b20f2f8"
+        self.store.save_media_asset(asset_id, "job_123", "image", "Mountain lake",
+                                    asset_id + ".png", "image/png", 100)
+        collection = self.store.create_media_collection("Paisajes")
+        updated = self.store.update_media_asset_metadata(
+            asset_id, True, ["Naturaleza", "Montaña", "naturaleza"], [collection["id"]]
+        )
+        self.assertTrue(updated["is_favorite"])
+        self.assertEqual(updated["tags"], ["Naturaleza", "Montaña"])
+        self.assertEqual(updated["collections"][0]["name"], "Paisajes")
+        reopened = ConversationStore(self.store.db_path)
+        self.assertEqual(reopened.list_media_assets(favorite=True)[0]["id"], asset_id)
+        self.assertEqual(reopened.list_media_assets(tag="montaña")[0]["id"], asset_id)
+        self.assertEqual(reopened.list_media_assets(collection_id=collection["id"])[0]["id"], asset_id)
+        self.assertEqual(reopened.list_media_collections()[0]["asset_count"], 1)
+        self.assertTrue(reopened.delete_media_collection(collection["id"]))
+        self.assertEqual(reopened.get_media_asset(asset_id)["collections"], [])
+
+    def test_media_asset_metadata_rejects_invalid_tags_and_collections(self):
+        asset_id = "4f64e92d-a9c0-4f1f-9c0d-0a2e6b20f2f8"
+        self.store.save_media_asset(asset_id, "job_123", "image", "Mountain lake",
+                                    asset_id + ".png", "image/png", 100)
+        with self.assertRaises(ValueError):
+            self.store.update_media_asset_metadata(asset_id, True, ["x" * 31], [])
+        with self.assertRaises(ValueError):
+            self.store.update_media_asset_metadata(asset_id, True, ["valid"], ["missing"])
+
     def test_media_job_validation_and_delete(self):
         with self.assertRaises(ValueError):
             self.store.save_media_job("../bad", "image", "prompt")
