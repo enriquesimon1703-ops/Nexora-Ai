@@ -84,6 +84,12 @@ Before a generation is submitted, the UI reviews every explicit mapping against 
 
 The media studio includes editable starting templates for detailed portraits, cinematic landscapes, quick image drafts, cinematic video, and vertical short-form video. A template fills the preference fields only; it does not create or install a ComfyUI workflow, checkpoint, model, or custom node. Users must load a compatible workflow and review its explicit node mappings before submitting. Width and height values are multiples of 64 and remain subject to the same backend validation as manually entered settings. Templates are local UI defaults and do not overwrite saved presets.
 
+## In-app ComfyUI diagnostics
+
+The media studio includes **Diagnóstico local de GPU y modelos**, backed by the authenticated `GET /api/v1/media/diagnostics` endpoint. It queries ComfyUI's `/system_stats` endpoint and the standard local model catalogs for checkpoints, LoRA, VAE, diffusion models, ControlNet, embeddings, and upscalers. The UI reports the devices and VRAM values ComfyUI exposes, catalog counts, and a few filenames as examples.
+
+This diagnostic is read-only. It does not install models or extensions, change ComfyUI settings, or start a generation. Catalog counts can be zero or unavailable when models are stored in alternate folders or when a ComfyUI build does not expose a catalog. Device reporting is not a benchmark and does not prove that a particular workflow fits in available VRAM. A successful diagnostic is not a successful render; the final acceptance check remains one real image job and one real video job on the target Windows machine.
+
 ## Guided Windows media setup planner
 
 The media studio includes **Preparar plan de instalación**, backed by the authenticated `POST /api/v1/media/setup/plan` endpoint. It validates the supplied workflow, reuses the local dependency inventory, and produces a workflow-specific checklist for ComfyUI, model files, and node types that could not be confirmed. If all visible dependencies are found, the plan recommends a small test render rather than claiming that generation is already verified.
