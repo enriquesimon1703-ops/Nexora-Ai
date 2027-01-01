@@ -60,6 +60,7 @@ def _model_inventory(models_dir: Path) -> list[dict[str, Any]]:
                             continue
                         models.append({
                             "name": item.name,
+                            "relative_path": item.relative_to(root).as_posix(),
                             "format": item.suffix.lower().lstrip("."),
                             "size_bytes": item.stat().st_size,
                         })
