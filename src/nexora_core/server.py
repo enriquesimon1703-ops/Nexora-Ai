@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, quote, urlparse
 from .documents import DocumentError, MAX_DOCUMENT_BYTES, extract_document_text
 from .agent import run_agent
 from .web_search import WebSearchError, search_web, read_webpage
-from . import multimedia, workflow_catalog, image_editor, vision_runtime
+from . import multimedia, workflow_catalog, image_editor, vision_runtime, vision_backend
 from .model import configure_provider, load_model_from_env
 from .storage import ConversationStore
 
@@ -288,6 +288,11 @@ class NexoraHandler(BaseHTTPRequestHandler):
             self._send(200, {"runtime": vision_runtime.inspect_runtime(),
                              "generation_available": False,
                              "note": "La detección del dispositivo no demuestra que un modelo de imagen esté instalado ni que pueda generar."},
+                       self._cors_headers)
+            return
+        if path == "/api/v1/vision/backend":
+            self._send(200, {"backend": vision_backend.inspect_backend(),
+                             "generation_available": False},
                        self._cors_headers)
             return
         if path == "/api/v1/media/status":
