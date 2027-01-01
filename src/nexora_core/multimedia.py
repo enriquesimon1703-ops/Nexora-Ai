@@ -82,10 +82,9 @@ def _request_json(path: str, timeout: int = 8) -> Any:
         raise MediaEngineError("ComfyUI devolvió una respuesta no válida.") from exc
 
 
-def check_workflow_dependencies(report: dict[str, Any]) -> dict[str, Any]:
-    """Compare inspected workflow references with local ComfyUI model and node catalogs."""
-    if not isinstance(report, dict) or report.get("valid") is not True:
-        raise MediaEngineError("Primero debes analizar un workflow válido.")
+def check_workflow_dependencies(kind: str, workflow: dict[str, Any]) -> dict[str, Any]:
+    """Inspect and compare a workflow with local ComfyUI model and node catalogs."""
+    report = inspect_workflow(kind, workflow)
     status = engine_status()
     if not status.get("available"):
         return {"available": False, "models": [], "nodes": [],
