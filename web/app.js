@@ -418,6 +418,63 @@ async function refreshModelLibrary() {
     list.append(note);
   }
 }
+function formatVisionBytes(value) {
+  const bytes = Number(value);
+  if (!Number.isFinite(bytes) || bytes <= 0) return "No disponible";
+  return (bytes / 1024 ** 3).toFixed(1) + " GB";
+}
+function renderVisionRuntime(runtime, generationAvailable, note) {
+  const set = (id, value) => { const node = $(id); if (node) node.textContent = value; };
+  const labels = {
+    runtime_missing: "PyTorch no instalado",
+    device_check_failed: "Error al consultar GPU",
+    cpu_only: "Solo CPU",
+    gpu_unavailable: "GPU no disponible",
+    unsupported_gpu_backend: "GPU detectada · backend no validado",
+    gpu_runtime_ready: "Runtime ROCm detectado"
+  };
+  set("vision-status", labels[runtime?.status] || "Estado desconocido");
+  set("vision-torch", runtime?.torch_installed ? (runtime.torch_version || "Instalado") : "No instalado");
+  set("vision-backend", runtime?.backend ? runtime.backend.toUpperCase() +
+    (runtime.backend_version ? " " + runtime.backend_version : "") : "—");
+  set("vision-device", runtime?.device_name || "No detectado");
+  set("vision-vram", formatVisionBytes(runtime?.device_vram_bytes));
+  set("vision-generation", generationAvailable ? "Disponible" : "No disponible");
+  set("vision-note", note || runtime?.error || "La detección del dispositivo no demuestra que un modelo de imagen pueda cargarse o generar.");
+}
+async function refreshVisionRuntime() {
+  const button = $("vision-refresh");
+  if (!state.token) {
+    showConnection();
+    $("connection-message").textContent = "Conecta NEXORA Core para comprobar el entorno Vision.";
+    $("vision-message").textContent = "Se necesita conexión con el motor local.";
+    return;
+  }
+  button.disabled = true;
+  button.textContent = "Comprobando…";
+  $("vision-message").textContent = "Consultando el runtime local…";
+  try {
+    const response = await api("/api/v1/vision/runtime", { cache: "no-store" });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error?.message || "No se pudo consultar Vision.");
+    renderVisionRuntime(payload.runtime, payload.generation_available, payload.note);
+    $("vision-message").textContent = "Diagnóstico actualizado. No se han descargado ni iniciado modelos.";
+  } catch (error) {
+    $("vision-status").textContent = "No disponible";
+    $("vision-note").textContent = error.message || "No se pudo consultar el runtime.";
+    $("vision-message").textContent = "Comprueba que NEXORA Core esté iniciado.";
+  } finally {
+    button.disabled = false;
+    button.textContent = "Comprobar entorno";
+  }
+}
+$("vision-toggle").addEventListener("click", () => {
+  $("vision-panel").classList.remove("hidden");
+  refreshVisionRuntime();
+});
+$("close-vision").addEventListener("click", () => $("vision-panel").classList.add("hidden"));
+$("vision-refresh").addEventListener("click", refreshVisionRuntime);
+
 $("library-toggle").addEventListener("click", () => {
   $("library-panel").classList.remove("hidden");
   refreshModelLibrary();
