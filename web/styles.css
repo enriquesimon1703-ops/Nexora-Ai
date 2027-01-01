@@ -161,3 +161,26 @@
 
 /* Explain the current local-only pairing boundary in the connection panel. */
 .connection-note{margin:8px 0 12px;padding:10px 11px;border:1px solid #66502e;border-radius:8px;background:#211b12;color:#e4c99a;font-size:11px;line-height:1.55}
+
+
+/* Local device registry panel */
+.device-security-note { display:flex; flex-direction:column; gap:5px; padding:11px; border:1px solid #4a3d2e; background:#211b17; border-radius:9px; }
+.device-security-note strong { color:#e9bd82; font-size:10px; }
+.device-security-note span { color:#a99b8d; font-size:10px; line-height:1.5; }
+.device-toolbar { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:13px 0; }
+.device-toolbar span { color:#8993a8; font-size:9px; line-height:1.5; }
+.device-list { display:flex; flex-direction:column; gap:9px; }
+.device-card { padding:12px; border:1px solid #293146; background:#0f1420; border-radius:10px; }
+.device-card-header { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
+.device-card-header strong { display:block; color:#e6e9f5; font-size:11px; overflow-wrap:anywhere; }
+.device-card-header small { display:block; color:#78839a; font-size:9px; margin-top:5px; }
+.device-status { flex:0 0 auto; padding:4px 7px; border-radius:20px; font-size:9px; }
+.device-status.active { color:#83d9b2; background:#17352b; }
+.device-status.revoked { color:#e3a29a; background:#3a2224; }
+.device-card > p { color:#7f899f; font-size:9px; margin:10px 0; }
+.device-permission { display:flex; align-items:center; gap:7px; color:#bdc5d8; font-size:10px; }
+.device-permission input { accent-color:#8b7cff; }
+.device-actions { display:flex; gap:7px; justify-content:flex-end; margin-top:10px; }
+.danger { border:1px solid #633b40; background:#321f25; color:#e7a29d; border-radius:8px; padding:8px 12px; cursor:pointer; }
+.danger.small { font-size:10px; }
+.device-actions button:disabled { opacity:.45; cursor:not-allowed; }
