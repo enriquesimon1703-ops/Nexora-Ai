@@ -67,3 +67,7 @@ The media panel now builds a visual selector for each supported preset field (as
 ### Mapping preflight review
 
 Before a generation is submitted, the UI reviews every explicit mapping against the currently loaded workflow. It rejects unknown preset keys, malformed destinations, missing nodes or inputs, incompatible current input types, and duplicate destinations. A live preview reports valid destinations or actionable conflicts. For each valid assignment it also displays the current workflow value and the value requested by the preset, and refreshes when either the mapping or a preset field changes. The submit handler blocks queueing when the review finds errors; backend validation remains authoritative and is still performed independently.
+
+## Quick-start parameter templates
+
+The media studio includes editable starting templates for detailed portraits, cinematic landscapes, quick image drafts, cinematic video, and vertical short-form video. A template fills the preference fields only; it does not create or install a ComfyUI workflow, checkpoint, model, or custom node. Users must load a compatible workflow and review its explicit node mappings before submitting. Width and height values are multiples of 64 and remain subject to the same backend validation as manually entered settings. Templates are local UI defaults and do not overwrite saved presets.
