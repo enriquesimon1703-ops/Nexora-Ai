@@ -128,6 +128,19 @@
           <div id="vision-model-list" class="library-list"><p class="empty-memory">Aún no se han inventariado modelos.</p></div>
           <p id="vision-engine-note">NEXORA solo inspecciona la carpeta administrada; no ejecuta binarios ni descarga modelos en esta comprobación.</p>
         </div>
+        <div class="diagnostics-card vision-diagnostics">
+          <div class="diagnostics-heading">CONTROL DE GENERACIONES LOCALES</div>
+          <label for="vision-prompt">Descripción de la imagen</label>
+          <textarea id="vision-prompt" rows="3" maxlength="2000" placeholder="Describe la imagen que quieres crear…" disabled></textarea>
+          <label for="vision-model-select">Modelo local</label>
+          <select id="vision-model-select" disabled><option value="">No hay un modelo validado</option></select>
+          <div class="workflow-profile-actions">
+            <button id="vision-generate" class="primary small" type="button" disabled>Generar imagen</button>
+            <button id="vision-job-refresh" class="secondary small" type="button">Consultar tarea</button>
+            <button id="vision-job-cancel" class="danger small" type="button" disabled>Cancelar tarea</button>
+          </div>
+          <p id="vision-job-status" aria-live="polite">Generación desactivada hasta validar el motor en este equipo.</p>
+        </div>
         <div class="memory-form-bottom"><span id="vision-message">Los resultados se consultan directamente en este equipo.</span><button id="vision-refresh" class="primary small" type="button">Comprobar entorno</button></div>
       </section>
 
