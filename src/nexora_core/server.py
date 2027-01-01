@@ -19,6 +19,7 @@ from .web_search import WebSearchError, search_web, read_webpage
 from . import multimedia, workflow_catalog, image_editor, vision_runtime, vision_backend
 from .model import configure_provider, load_model_from_env
 from .storage import ConversationStore
+from .vision_jobs import VisionJobManager, VisionJobError
 
 MAX_BODY_BYTES = 64 * 1024
 MAX_DOCUMENT_REQUEST_BYTES = 7 * 1024 * 1024
@@ -284,6 +285,9 @@ class NexoraHandler(BaseHTTPRequestHandler):
                              "validation": validation, "checkpoint": checkpoint,
                              "requires_local_test": True}, self._cors_headers)
             return
+        if path == "/api/v1/vision/jobs":
+            self._send(200, {"job": self.server.vision_jobs.snapshot()}, self._cors_headers)
+            return
         if path == "/api/v1/vision/runtime":
             self._send(200, {"runtime": vision_runtime.inspect_runtime(),
                              "generation_available": False,
@@ -417,6 +421,19 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 self._send(404, {"error": {"code": "MEDIA_COLLECTION_NOT_FOUND", "message": "No se encontró la colección."}}, self._cors_headers)
                 return
             self._send(200, {"deleted": True, "id": collection_id}, self._cors_headers)
+            return
+        vision_job_prefix = "/api/v1/vision/jobs/"
+        if path.startswith(vision_job_prefix):
+            job_id = path[len(vision_job_prefix):].strip("/")
+            if not job_id or "/" in job_id:
+                self._send(400, {"error": {"code": "INVALID_VISION_JOB_ID", "message": "ID de tarea no válido."}}, self._cors_headers)
+                return
+            try:
+                job = self.server.vision_jobs.cancel(job_id)
+            except VisionJobError:
+                self._send(404, {"error": {"code": "VISION_JOB_NOT_FOUND", "message": "No se encontró esa tarea."}}, self._cors_headers)
+                return
+            self._send(200, {"job": job}, self._cors_headers)
             return
         media_job_prefix = "/api/v1/media/jobs/"
         if path.startswith(media_job_prefix):
@@ -600,6 +617,30 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if not self._authorized():
             return
         path = urlparse(self.path).path
+        if path == "/api/v1/vision/jobs":
+            payload = self._read_json(max_bytes=8192)
+            if payload is None:
+                return
+            backend = vision_backend.inspect_backend()
+            if not backend.get("generation_available"):
+                self._send(503, {"error": {"code": "VISION_NOT_VALIDATED",
+                    "message": "La generación sigue desactivada hasta validar el motor y una generación real en este equipo."},
+                    "generation_available": False}, self._cors_headers)
+                return
+            allowed = {"model_name", "negative_prompt", "width", "height", "steps", "seed"}
+            if set(payload) - allowed or not isinstance(payload.get("model_name"), str):
+                self._send(400, {"error": {"code": "INVALID_VISION_OPTIONS",
+                    "message": "Indica un modelo local y únicamente opciones admitidas."}}, self._cors_headers)
+                return
+            prompt = payload.get("prompt")
+            options = {key: value for key, value in payload.items() if key != "prompt"}
+            try:
+                job = self.server.vision_jobs.start(prompt, **options)
+            except VisionJobError as exc:
+                self._send(409, {"error": {"code": "VISION_JOB_REJECTED", "message": str(exc)}}, self._cors_headers)
+                return
+            self._send(202, {"job": job}, self._cors_headers)
+            return
         device_permissions_prefix = "/api/v1/devices/"
         if path.startswith(device_permissions_prefix) and path.endswith("/permissions"):
             device_id = path[len(device_permissions_prefix):-len("/permissions")].strip("/")
@@ -1148,6 +1189,7 @@ def build_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServ
     server.model_provider = provider
     server.model_error = model_error
     server.store = ConversationStore()
+    server.vision_jobs = VisionJobManager()
     settings = server.store.get_settings()
     configure_provider(provider, settings)
     return server
