@@ -513,7 +513,7 @@ $("save-connection").addEventListener("click", async () => {
   const base = $("api-url").value.trim();
   const token = $("api-token").value.trim();
   if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base)) {
-    $("connection-message").textContent = "Usa una dirección HTTP de localhost.";
+    $("connection-message").textContent = "Esta versión solo admite localhost en el mismo dispositivo. La conexión segura con una PC desde iPhone aún está en desarrollo.";
     return;
   }
   state.base = base; state.token = token;
