@@ -1,6 +1,15 @@
 const $ = (id) => document.getElementById(id);
 const state = { base: "http://127.0.0.1:8765", token: "", busy: false, conversationId: null, documentFile: null };
 
+// Instala la caché de la interfaz cuando se sirve en un contexto seguro.
+// Nunca se cachean las rutas API ni se persiste el token de conexión.
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js", { scope: "./" })
+      .catch(() => { /* La interfaz sigue funcionando aunque el registro offline falle. */ });
+  }, { once: true });
+}
+
 function setStatus(label, kind = "unknown") {
   $("model-label").textContent = label;
   const dot = $("status-dot");
