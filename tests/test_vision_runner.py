@@ -54,7 +54,9 @@ class VisionRunnerTests(unittest.TestCase):
             models = root / "models"
             runtime.mkdir(parents=True)
             models.mkdir(parents=True)
-            (runtime / "sd-cli.exe").write_bytes(b"executable placeholder")
+            nested_runtime = runtime / "bin" / "Release"
+            nested_runtime.mkdir(parents=True)
+            (nested_runtime / "sd-cli.exe").write_bytes(b"executable placeholder")
             (models / "sample.safetensors").write_bytes(b"model placeholder")
 
             def fake_popen(command, **kwargs):
@@ -62,6 +64,7 @@ class VisionRunnerTests(unittest.TestCase):
                 Image.new("RGB", (512, 512), "navy").save(output, format="PNG")
                 self.assertFalse(kwargs["shell"])
                 self.assertEqual(kwargs["stdin"], __import__("subprocess").DEVNULL)
+                self.assertEqual(Path(kwargs["cwd"]), nested_runtime)
                 return SimpleNamespace(
                     args=command, returncode=0, poll=lambda: 0,
                     communicate=lambda **_kwargs: (None, None),
