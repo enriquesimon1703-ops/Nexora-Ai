@@ -133,6 +133,12 @@
               <label for="media-workflow">Workflow API JSON de ComfyUI</label>
               <input id="media-workflow" type="file" accept=".json,application/json">
               <div class="workflow-profile-box">
+                <label for="media-starter-checkpoint">Checkpoint instalado en ComfyUI</label>
+                <input id="media-starter-checkpoint" type="text" maxlength="240" placeholder="Nombre exacto del archivo .safetensors">
+                <button id="media-starter-create" class="secondary" type="button">Crear workflow inicial de imagen</button>
+                <p class="media-message">Usa nodos estándar de ComfyUI. Debes escribir un checkpoint que ya aparezca en el catálogo local.</p>
+              </div>
+              <div class="workflow-profile-box">
                 <label for="media-profile-name">Nombre del perfil</label>
                 <input id="media-profile-name" type="text" maxlength="80" placeholder="Ej. Imagen realista · SDXL">
                 <button id="media-profile-save" class="secondary" type="button">Guardar workflow como perfil</button>
