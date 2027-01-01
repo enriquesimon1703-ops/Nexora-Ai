@@ -105,3 +105,15 @@
 .media-node-help{border:1px solid #30374b;border-radius:8px;padding:8px;color:#aeb6ca;font-size:10px}
 .media-node-help summary{cursor:pointer}
 #media-node-catalog{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;color:#d4d9e8;font:10px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}
+
+.node-mapping-editor{display:grid;gap:9px;padding:11px;border:1px solid #35415a;border-radius:9px;background:#0c1422}
+.node-mapping-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.node-mapping-heading strong{font-size:12px;color:#e2e8f5}
+#media-mapping-count{font-size:10px;color:#91a8d0;white-space:nowrap}
+.node-mapping-controls{display:grid;gap:8px}
+.node-mapping-row{display:grid!important;grid-template-columns:minmax(75px,.55fr) minmax(0,1.45fr);align-items:center;gap:8px!important}
+.node-mapping-row>span{font-size:11px!important;color:#d5dced!important}
+.node-mapping-row select{font-size:10px!important;padding:8px!important}
+.node-mapping-row small{grid-column:2;color:#8995aa;font-size:10px}
+.media-mapping-advanced{margin-top:2px}
+.media-mapping-advanced textarea{margin-top:8px}
