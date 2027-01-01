@@ -112,6 +112,69 @@ def validate_workflow(kind: str, workflow: dict[str, Any]) -> dict[str, Any]:
             "prompt_nodes": prompt_nodes, "size_bytes": len(encoded)}
 
 
+def inspect_workflow(kind: str, workflow: dict[str, Any]) -> dict[str, Any]:
+    """Return a bounded, read-only compatibility report for an API workflow."""
+    validation = validate_workflow(kind, workflow)
+    node_types: list[str] = []
+    model_references: list[dict[str, str]] = []
+    possible_components: dict[str, list[str]] = {
+        "checkpoint_loaders": [], "samplers": [], "latent_or_image_inputs": [],
+        "video_nodes": [], "output_nodes": [],
+    }
+    linked_inputs = 0
+    external_candidates: list[str] = []
+    role_patterns = {
+        "checkpoint_loaders": ("checkpointloader", "uncheckpointloader", "diffusionmodelload"),
+        "samplers": ("ksampler", "sampler", "samplercustom"),
+        "latent_or_image_inputs": ("emptylatent", "latentimage", "loadimage", "imagebatch"),
+        "video_nodes": ("video", "images_to_video", "videocombine", "vhs_"),
+        "output_nodes": ("saveimage", "savevideo", "videocombine", "saveanimated"),
+    }
+    known_core_prefixes = ("clip", "vae", "ksampler", "checkpoint", "unet",
+                           "emptylatent", "latent", "loadimage", "saveimage",
+                           "previewimage", "conditioning", "controlnet", "lora",
+                           "upscale", "image", "video", "loadvideo", "savevideo")
+    for node_id, node in workflow.items():
+        class_type = node.get("class_type")
+        if isinstance(class_type, str) and class_type:
+            if class_type not in node_types:
+                node_types.append(class_type)
+            lowered = class_type.lower()
+            for role, patterns in role_patterns.items():
+                if any(pattern in lowered for pattern in patterns):
+                    possible_components[role].append(str(node_id) + " · " + class_type)
+            compact = lowered.replace("_", "").replace("-", "")
+            if not compact.startswith(known_core_prefixes):
+                external_candidates.append(class_type)
+        inputs = node.get("inputs", {})
+        if not isinstance(inputs, dict):
+            continue
+        for input_name, value in inputs.items():
+            if isinstance(value, list) and len(value) == 2 and isinstance(value[0], (str, int)):
+                linked_inputs += 1
+            if not isinstance(value, str):
+                continue
+            key = str(input_name).lower()
+            extension = value.lower().rsplit(".", 1)[-1] if "." in value else ""
+            if (any(token in key for token in ("ckpt", "checkpoint", "lora", "model", "unet", "vae"))
+                    or extension in {"safetensors", "ckpt", "pt", "pth", "gguf"}):
+                if len(value) <= 240 and not any(item["value"] == value for item in model_references):
+                    model_references.append({"node_id": str(node_id), "input": str(input_name),
+                                             "value": value})
+    return {
+        "valid": True, "kind": kind, "node_count": validation["nodes"],
+        "prompt_nodes": validation["prompt_nodes"], "node_types": sorted(node_types),
+        "linked_inputs": linked_inputs, "model_references": model_references[:100],
+        "possible_components": possible_components,
+        "custom_node_candidates": sorted(external_candidates),
+        "limitations": [
+            "Las referencias de modelos son nombres encontrados en el JSON; no confirman que estén instalados.",
+            "Los tipos de nodos externos son candidatos heurísticos; no confirman dependencias ni versiones.",
+            "La compatibilidad real solo se confirma al cargar el workflow en ComfyUI con sus modelos y extensiones."
+        ]
+    }
+
+
 def apply_media_preset(workflow: dict[str, Any], settings: dict[str, Any],
                        node_mapping: dict[str, dict[str, str]]) -> dict[str, Any]:
     """Apply only explicit, validated preset-to-node/input mappings to a copy."""
