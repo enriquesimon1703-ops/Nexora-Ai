@@ -238,6 +238,27 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 return
             self._send(200, {"blueprints": items, "executable_workflows_included": False}, self._cors_headers)
             return
+        if path == "/api/v1/media/workflows/starter":
+            checkpoint = parse_qs(urlparse(self.path).query).get("checkpoint", [""])[0].strip()
+            if not checkpoint or len(checkpoint) > 240 or "/" in checkpoint or "\\\\" in checkpoint:
+                self._send(400, {"error": {"code": "INVALID_CHECKPOINT", "message": "Indica el nombre exacto de un checkpoint instalado."}}, self._cors_headers)
+                return
+            try:
+                catalog = multimedia._request_json("/models/checkpoints")
+                available = {str(item) for item in catalog if isinstance(item, str)} if isinstance(catalog, list) else set()
+                if checkpoint not in available:
+                    self._send(404, {"error": {"code": "CHECKPOINT_NOT_FOUND", "message": "Ese checkpoint no aparece en el catálogo local de ComfyUI."}}, self._cors_headers)
+                    return
+                workflow = workflow_catalog.build_starter_image_workflow(checkpoint)
+                validation = multimedia.validate_workflow("image", workflow)
+            except (multimedia.MediaEngineError, ValueError) as exc:
+                self._send(503, {"error": {"code": "STARTER_WORKFLOW_UNAVAILABLE", "message": str(exc)}}, self._cors_headers)
+                return
+            self._send(200, {"kind": "image", "workflow": workflow,
+                             "node_mapping": workflow_catalog.starter_image_mapping(),
+                             "validation": validation, "checkpoint": checkpoint,
+                             "requires_local_test": True}, self._cors_headers)
+            return
         if path == "/api/v1/media/status":
             self._send(200, {"media": multimedia.engine_status()}, self._cors_headers)
             return
