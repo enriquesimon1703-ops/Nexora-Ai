@@ -110,6 +110,18 @@ class VisionJobManager:
             self._job["result_ready"] = False
             return result
 
+    def restore_result(self, job_id: str, result: dict[str, Any]) -> None:
+        """Restore a claimed result if persistence failed before it was committed."""
+        with self._lock:
+            if not self._job or self._job["job_id"] != job_id or self._job["status"] != "completed":
+                raise VisionJobError("No se puede restaurar el resultado de esa tarea.")
+            if self._result is not None:
+                raise VisionJobError("La tarea ya conserva un resultado.")
+            if not isinstance(result, dict) or not isinstance(result.get("image_bytes"), bytes):
+                raise VisionJobError("El resultado que se intenta restaurar no es válido.")
+            self._result = result
+            self._job["result_ready"] = True
+
     def clear(self, job_id: str) -> None:
         with self._lock:
             if not self._job or self._job["job_id"] != job_id:
