@@ -42,3 +42,18 @@ Configuration presets are separate from workflow profiles and are stored in the 
 These are **preferences, not automatic workflow edits**. ComfyUI API graphs differ by model and custom nodes, so applying a generic width/steps/sampler value to an arbitrary graph could change the wrong node or break it. A future explicit node-mapping feature can connect these fields to selected workflow node IDs and input names.
 
 Task monitoring reads ComfyUI history first and its queue snapshot when a job is not yet in history. It can report queued/running state and queue position when available. It intentionally does not display a fabricated percentage. A running task with no matching queue entry remains reported as running with an unknown position until history confirms completion or failure.
+
+
+## Explicit preset-to-node mapping
+
+Presets can include an optional `node_mapping` object. Each key is a preset parameter and each value identifies one exact ComfyUI API node and widget input, for example:
+
+```json
+{
+  "steps": {"node_id": "3", "input": "steps"},
+  "cfg": {"node_id": "3", "input": "cfg"},
+  "width": {"node_id": "5", "input": "width"}
+}
+```
+
+The mapping is user-selected, not guessed from node names. The UI lists the node IDs, class types, and input names in the loaded workflow to help create the mapping. Before queueing, NEXORA validates that every mapped node and input exists, that the destination value type is compatible, and that no two settings target the same input. Only those explicitly mapped inputs are changed, on a deep copy of the workflow; the saved source workflow is not modified. Unmapped settings remain descriptive preferences. ComfyUI workflows may use linked inputs, custom node schemas, or nonstandard widget values, so a mapping can still be rejected and must be configured against the actual workflow.
