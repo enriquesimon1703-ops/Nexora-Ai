@@ -1179,6 +1179,46 @@ window.addEventListener("pywebviewready", () => {
     $("media-workflow-report").textContent = "Carga un workflow del tipo seleccionado y analiza su compatibilidad.";
     try { await refreshProfiles(); await refreshPresets(); } catch (error) { setMessage(error.message); }
   });
+  $("media-workflow-catalog").addEventListener("click", async () => {
+    const button = $("media-workflow-catalog");
+    const host = $("media-workflow-report");
+    button.disabled = true;
+    host.textContent = "Cargando biblioteca de workflows…";
+    try {
+      const kind = $("media-kind").value;
+      const response = await api("/api/v1/media/workflow-catalog?kind=" + encodeURIComponent(kind));
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message || "No se pudo cargar la biblioteca.");
+      host.replaceChildren();
+      const heading = document.createElement("strong");
+      heading.textContent = "Biblioteca de plantillas · " + (kind === "image" ? "Imagen" : "Vídeo");
+      host.append(heading);
+      for (const blueprint of data.blueprints || []) {
+        const section = document.createElement("section");
+        const title = document.createElement("h4");
+        title.textContent = blueprint.title;
+        const description = document.createElement("p");
+        description.textContent = blueprint.description;
+        const family = document.createElement("p");
+        family.textContent = "Familia de modelo: " + blueprint.model_family + " · Resolución/ajuste: " + blueprint.typical_resolution;
+        const nodes = document.createElement("p");
+        nodes.textContent = "Familias de nodos: " + blueprint.node_families.join(", ");
+        const requirements = document.createElement("p");
+        requirements.textContent = "Requisitos: " + blueprint.requirements.join("; ");
+        const hardware = document.createElement("p");
+        hardware.textContent = "Hardware: " + blueprint.hardware_notes;
+        const note = document.createElement("p");
+        note.textContent = "Plantilla orientativa: no incluye workflow ejecutable ni confirma compatibilidad. Carga un JSON API real de ComfyUI y ejecuta el análisis local antes de generar.";
+        section.append(title, description, family, nodes, requirements, hardware, note);
+        host.append(section);
+      }
+      if (!(data.blueprints || []).length) host.append(document.createTextNode("No hay plantillas para este tipo."));
+      setMessage("Biblioteca cargada. Las plantillas son guías, no workflows probados.");
+    } catch (error) {
+      host.textContent = error.message || "No se pudo cargar la biblioteca.";
+      setMessage(error.message || "Error al cargar la biblioteca.");
+    } finally { button.disabled = false; }
+  });
   $("media-workflow-inspect").addEventListener("click", async () => {
     const inspectButton = $("media-workflow-inspect");
     const reportHost = $("media-workflow-report");
