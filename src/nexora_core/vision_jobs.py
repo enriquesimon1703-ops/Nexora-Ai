@@ -9,11 +9,8 @@ import threading
 import uuid
 from typing import Any, Callable
 
-from .vision_runner import (
-    VisionGenerationCancelled,
-    VisionGenerationError,
-    generate_image,
-)
+from .vision_runner import VisionGenerationCancelled, generate_image
+
 
 
 class VisionJobError(RuntimeError):
