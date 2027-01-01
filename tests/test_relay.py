@@ -39,6 +39,11 @@ class RelayConfigTests(unittest.TestCase):
             "wss://user:password@relay.example.test",
             "wss://relay.example.test?token=secret",
             "wss://relay.example.test#fragment",
+            "wss://relay.example.test:invalid",
+            "wss://relay.example.test:65536",
+            "wss://relay.example.test:0",
+            "wss:// relay.example.test",
+            "wss://relay.example.test/path with spaces",
         ):
             with self.subTest(endpoint=endpoint):
                 with patch.dict(os.environ, {"NEXORA_RELAY_URL": endpoint}, clear=True):
