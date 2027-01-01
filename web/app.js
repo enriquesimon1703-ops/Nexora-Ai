@@ -1242,6 +1242,78 @@ window.addEventListener("pywebviewready", () => {
       setMessage(error.message || "No se pudo analizar el workflow.");
     } finally { inspectButton.disabled = false; }
   });
+  $("media-dependencies-check").addEventListener("click", async () => {
+    const checkButton = $("media-dependencies-check");
+    const reportHost = $("media-workflow-report");
+    checkButton.disabled = true;
+    reportHost.textContent = "Consultando catálogos locales de ComfyUI…";
+    try {
+      const workflow = await readSelectedWorkflow();
+      const inspectedResponse = await api("/api/v1/media/workflows/inspect", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: $("media-kind").value, workflow })
+      });
+      const inspectedData = await inspectedResponse.json();
+      if (!inspectedResponse.ok) throw new Error(inspectedData.error?.message || "No se pudo analizar el workflow.");
+      const response = await api("/api/v1/media/dependencies/check", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ inspection: inspectedData.inspection })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message || "No se pudieron comprobar las dependencias.");
+      const result = data.dependencies;
+      reportHost.replaceChildren();
+      const heading = document.createElement("strong");
+      heading.textContent = result.available
+        ? "Inventario local consultado"
+        : "ComfyUI no está disponible";
+      reportHost.append(heading);
+      if (result.summary) {
+        const summary = document.createElement("p");
+        summary.textContent = "Modelos encontrados: " + result.summary.models_found +
+          " · Modelos sin confirmar: " + result.summary.models_unverified +
+          " · Tipos de nodo encontrados: " + result.summary.nodes_found +
+          " · Tipos de nodo sin confirmar: " + result.summary.nodes_unverified;
+        reportHost.append(summary);
+      }
+      const addList = (title, items, renderItem) => {
+        const section = document.createElement("section");
+        const label = document.createElement("strong");
+        label.textContent = title;
+        section.append(label);
+        const list = document.createElement("ul");
+        for (const item of (items || []).slice(0, 100)) {
+          const entry = document.createElement("li");
+          entry.textContent = renderItem(item);
+          list.append(entry);
+        }
+        if (!list.childElementCount) {
+          const entry = document.createElement("li");
+          entry.textContent = "No hay elementos para mostrar.";
+          list.append(entry);
+        }
+        section.append(list);
+        reportHost.append(section);
+      };
+      addList("Modelos", result.models, item =>
+        item.value + " · " + (item.status === "available" ? "Encontrado" :
+          item.status === "missing_or_unverified" ? "No encontrado / sin confirmar" : "Revisión manual necesaria") +
+        (item.detail ? " — " + item.detail : ""));
+      addList("Nodos de ComfyUI", result.nodes, item =>
+        item.class_type + " · " + (item.status === "available" ? "Disponible en el catálogo" : "No confirmado"));
+      addList("Advertencias", result.limitations || [], item => item);
+      const note = document.createElement("p");
+      note.textContent = result.message ||
+        "La comprobación solo consulta catálogos locales. No instala, descarga ni modifica modelos o extensiones.";
+      reportHost.append(note);
+      setMessage(result.available
+        ? "Comprobación local terminada. Revisa los elementos sin confirmar."
+        : "No se pudo comprobar el inventario porque ComfyUI no está iniciado.");
+    } catch (error) {
+      reportHost.textContent = error.message || "No se pudo comprobar el inventario local.";
+      setMessage(error.message || "No se pudo comprobar el inventario local.");
+    } finally { checkButton.disabled = false; }
+  });
   const panel = button.closest("details");
   panel?.addEventListener("toggle", async () => {
     if (!panel.open || !state.token) return;
