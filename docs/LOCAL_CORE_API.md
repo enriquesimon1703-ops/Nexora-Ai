@@ -58,6 +58,11 @@ Requires bearer token. Revokes an active device locally. Repeated revocation ret
 
 The API intentionally has no endpoint to register a device. Registration must only be called by a future pairing implementation after a reviewed cryptographic handshake and explicit user approval. These management routes do not enable remote access; Core remains loopback-only.
 
+
+## Desktop device-management interface
+
+The Windows/web interface includes a **Dispositivos** panel. With the local Core connected and authenticated, it lists registered devices, displays their status and a shortened key fingerprint, allows the supported chat permission to be enabled or removed, and can revoke an active registry entry. The panel does not register devices or establish remote sessions. Until the reviewed pairing protocol and relay exist, the interface explicitly reports remote pairing as disabled.
+
 ## Run from source
 
 Generate a private random token locally and set it as `NEXORA_LOCAL_TOKEN`. Install with `python -m pip install -e ".[local-model]"`, set `NEXORA_MODEL_PATH` to your local GGUF file, then run `nexora-core` or `python -m nexora_core.server`.
