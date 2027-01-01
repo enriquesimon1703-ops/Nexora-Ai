@@ -443,9 +443,8 @@ class ConversationStore:
             clauses.append("kind=?")
             params.append(kind)
         if query:
-            escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            clauses.append("(prompt LIKE ? ESCAPE '\\\\' OR filename LIKE ? ESCAPE '\\\\')")
-            params.extend(("%" + escaped + "%", "%" + escaped + "%"))
+            clauses.append("(instr(lower(prompt), lower(?)) > 0 OR instr(lower(filename), lower(?)) > 0)")
+            params.extend((query, query))
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         with self._connect() as db:
             rows = db.execute("SELECT * FROM media_assets" + where + " ORDER BY created_at DESC LIMIT ?",
