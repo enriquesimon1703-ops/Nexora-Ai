@@ -1286,6 +1286,32 @@ window.addEventListener("pywebviewready", () => {
     $("media-node-catalog").textContent = lines.length ? lines.join("\n") : "No se encontraron nodos.";
     renderMappingEditor(workflow);
   }
+  $("media-starter-create").addEventListener("click", async () => {
+    if (!state.token) { showConnection(); setMessage("Conecta primero NEXORA Core."); return; }
+    const checkpoint = $("media-starter-checkpoint").value.trim();
+    if (!checkpoint) { setMessage("Escribe el nombre exacto de un checkpoint instalado."); return; }
+    const create = $("media-starter-create");
+    create.disabled = true;
+    try {
+      const response = await api("/api/v1/media/workflows/starter?checkpoint=" + encodeURIComponent(checkpoint), { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message || "No se pudo crear el workflow inicial.");
+      activeWorkflow = data.workflow;
+      $("media-kind").value = "image";
+      $("media-workflow").value = "";
+      $("media-node-mapping").value = JSON.stringify(data.node_mapping || {}, null, 2);
+      $("media-width").value = "1024";
+      $("media-height").value = "1024";
+      $("media-steps").value = "30";
+      $("media-cfg").value = "7";
+      $("media-sampler").value = "euler";
+      $("media-seed").value = "-1";
+      renderNodeCatalog(activeWorkflow);
+      renderMappingEditor(activeWorkflow, data.node_mapping || {});
+      setMessage("Workflow inicial creado con " + checkpoint + ". Analiza compatibilidad y ejecuta primero una prueba pequeña.");
+    } catch (error) { setMessage(error.message || "No se pudo crear el workflow inicial."); }
+    finally { create.disabled = false; }
+  });
   async function readSelectedWorkflow() {
     if (activeWorkflow) return activeWorkflow;
     const file = $("media-workflow").files?.[0];
