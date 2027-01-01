@@ -28,6 +28,12 @@ The media studio provides an authenticated `POST /api/v1/media/workflows/inspect
 
 This is a static inspection only: it does not execute the graph, contact ComfyUI, inspect the Windows filesystem, verify that a checkpoint or custom node is installed, or guarantee model/version compatibility. A model filename is only a reference found in the workflow. Custom-node candidates are heuristic and may include false positives or miss unusual extensions. The final compatibility check remains loading and running a trusted workflow in the user's local ComfyUI installation. As with all imported ComfyUI workflows, custom nodes are local executable code; only use workflows and extensions from sources you trust.
 
+## Local dependency manager
+
+After a workflow has been inspected, the media studio can run **Comprobar modelos y nodos instalados**. The authenticated `POST /api/v1/media/dependencies/check` endpoint queries only the local ComfyUI API: standard model catalogs such as checkpoints, LoRAs, VAE, diffusion models, ControlNet, embeddings and upscalers, plus `/object_info/{node_class}` for node classes used by the graph. Results distinguish confirmed catalog entries from missing/unverified references and unknown input mappings.
+
+The check is read-only. It never downloads weights, installs Python packages, runs custom-node installers, changes ComfyUI files, or queues a generation. A model that is not listed may be stored in a different folder or referenced by a subfolder/name convention. A node exposed by `object_info` is not a guarantee that its dependencies or versions are compatible. The user must review installation instructions and approve any future installation workflow explicitly. Only install models and custom nodes from sources you trust.
+
 ## Workflow profiles
 
 Profiles are stored on the same computer in NEXORA's local SQLite database. The profile name is limited to 80 characters and each workflow to 2 MB. Image and video profiles are kept separate. NEXORA validates the JSON graph shape and prompt placeholder, but cannot guarantee that every ComfyUI node, custom node, checkpoint, or model is installed or compatible. Only import workflows from sources you trust: ComfyUI custom nodes execute locally and are outside NEXORA's ability to sandbox.
