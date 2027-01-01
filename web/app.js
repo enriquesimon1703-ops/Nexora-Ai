@@ -24,6 +24,65 @@ function api(path, options = {}) {
     headers: { ...(options.headers || {}), Authorization: "Bearer " + state.token }
   });
 }
+
+// Visor modal reutilizable para previsualizar archivos locales sin dejar object URLs vivos.
+let mediaPreviewDialog = null;
+let mediaPreviewUrl = null;
+function openMediaPreview(blob, asset) {
+  if (!mediaPreviewDialog) {
+    const dialog = document.createElement("dialog");
+    dialog.className = "media-preview-dialog";
+    dialog.setAttribute("aria-label", "Vista previa multimedia");
+    const header = document.createElement("div");
+    header.className = "media-preview-header";
+    const title = document.createElement("strong");
+    title.className = "media-preview-title";
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "secondary";
+    close.textContent = "Cerrar";
+    close.addEventListener("click", () => dialog.close());
+    const body = document.createElement("div");
+    body.className = "media-preview-body";
+    header.append(title, close);
+    dialog.append(header, body);
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener("close", () => {
+      if (mediaPreviewUrl) URL.revokeObjectURL(mediaPreviewUrl);
+      mediaPreviewUrl = null;
+      body.replaceChildren();
+    });
+    document.body.append(dialog);
+    mediaPreviewDialog = dialog;
+  }
+  if (mediaPreviewUrl) URL.revokeObjectURL(mediaPreviewUrl);
+  mediaPreviewUrl = URL.createObjectURL(blob);
+  const title = mediaPreviewDialog.querySelector(".media-preview-title");
+  const body = mediaPreviewDialog.querySelector(".media-preview-body");
+  title.textContent = asset.filename || "Archivo multimedia";
+  body.replaceChildren();
+  if (asset.mime_type.startsWith("image/")) {
+    const image = document.createElement("img");
+    image.src = mediaPreviewUrl;
+    image.alt = asset.prompt || "Imagen guardada en la biblioteca";
+    body.append(image);
+  } else if (asset.mime_type.startsWith("video/")) {
+    const video = document.createElement("video");
+    video.src = mediaPreviewUrl;
+    video.controls = true;
+    video.playsInline = true;
+    body.append(video);
+  }
+  const download = document.createElement("a");
+  download.href = mediaPreviewUrl;
+  download.download = asset.filename || "nexora-media";
+  download.className = "media-preview-download";
+  download.textContent = "Descargar archivo";
+  body.append(download);
+  if (!mediaPreviewDialog.open) mediaPreviewDialog.showModal();
+}
 // Exportar e importar copias JSON de conversaciones. La importación combina sin sobrescribir chats existentes.
 $("backup-export").addEventListener("click", async () => {
   if (!state.token) { showConnection(); $("connection-message").textContent = "Conecta NEXORA Core para exportar tus conversaciones."; return; }
@@ -1230,33 +1289,20 @@ window.addEventListener("pywebviewready", () => {
       const previewButton = document.createElement("button");
       previewButton.type = "button";
       previewButton.className = "secondary";
-      previewButton.textContent = "Cargar vista previa";
+      previewButton.textContent = "Abrir vista previa";
       previewButton.addEventListener("click", async () => {
         previewButton.disabled = true;
         try {
           const fileResponse = await api("/api/v1/media/library/" + encodeURIComponent(asset.id) + "/file", { cache: "no-store" });
           if (!fileResponse.ok) throw new Error("El archivo no está disponible en el disco.");
-          const objectUrl = URL.createObjectURL(await fileResponse.blob());
-          if (asset.mime_type.startsWith("image/")) {
-            const preview = document.createElement("img");
-            preview.src = objectUrl;
-            preview.alt = "Archivo multimedia guardado";
-            card.insertBefore(preview, prompt);
-          } else if (asset.mime_type.startsWith("video/")) {
-            const preview = document.createElement("video");
-            preview.src = objectUrl;
-            preview.controls = true;
-            preview.playsInline = true;
-            card.insertBefore(preview, prompt);
+          const blob = await fileResponse.blob();
+          if (!blob.type.startsWith("image/") && !blob.type.startsWith("video/")) {
+            throw new Error("El archivo recibido no es un formato multimedia compatible.");
           }
-          const download = document.createElement("a");
-          download.href = objectUrl;
-          download.download = asset.filename;
-          download.textContent = "Descargar archivo";
-          card.insertBefore(download, prompt);
-          previewButton.textContent = "Vista previa cargada";
+          openMediaPreview(blob, asset);
         } catch (error) {
           setMessage(error.message || "No se pudo cargar el archivo.");
+        } finally {
           previewButton.disabled = false;
         }
       });
