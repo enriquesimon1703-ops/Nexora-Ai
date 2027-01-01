@@ -93,7 +93,7 @@ def probe_runtime(data_dir: Path) -> dict[str, Any]:
         raise VisionProbeError("El ejecutable no pudo mostrar su ayuda. Revisa sus DLL y dependencias.")
     # Parse option tokens rather than substring matches: -h is help, while
     # this CLI uses uppercase -H for height and -W for width.
-    option_tokens = set(re.findall(r"(?<![\\w-])--?[A-Za-z][A-Za-z0-9-]*(?=[\\s,=]|$)", output))
+    option_tokens = set(re.findall(r"(?<![\w-])--?[A-Za-z][A-Za-z0-9-]*(?=[\s,=]|$)", output))
     documented_flags = {
         "model": "-m" in option_tokens or "--model" in option_tokens,
         "prompt": "-p" in option_tokens or "--prompt" in option_tokens,
