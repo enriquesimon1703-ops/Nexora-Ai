@@ -6,6 +6,10 @@ The current NEXORA Core is deliberately loopback-only. It accepts requests addre
 
 A phone cannot use `127.0.0.1` to reach the Windows computer: on the phone, that address refers to the phone itself. Do not solve this by opening the Core port on the router, binding the API to all network interfaces, or copying the desktop bearer token into a public website.
 
+## Security review status
+
+A draft threat model is available in [PAIRING_THREAT_MODEL.md](./PAIRING_THREAT_MODEL.md). It identifies assets, trust boundaries, attacker scenarios, required negative tests, and release gates. This is preparation for review, not an independent security approval; remote pairing remains disabled.
+
 ## Recommended architecture
 
 Use an authenticated outbound desktop connection to a small pairing relay:
