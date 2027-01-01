@@ -261,7 +261,31 @@ async function sendMessage(raw) {
       $("document-chip").classList.add("hidden");
     } else {
       state.conversationId = data.conversation_id;
-      const reply = addMessage("assistant", data.message || "El modelo local devolvió una respuesta vacía.");\n      if (Array.isArray(data.web_sources) && data.web_sources.length) {\n        const sources = document.createElement("div");\n        sources.className = "web-sources";\n        const heading = document.createElement("b"); heading.textContent = "Fuentes consultadas"; sources.append(heading);\n        for (const source of data.web_sources) {\n          const link = document.createElement("a"); link.href = source.url; link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = source.title || source.url; sources.append(link);\n        }\n        reply.querySelector(".message-body").append(sources);\n      }
+      const reply = addMessage("assistant", data.message || "El modelo local devolvió una respuesta vacía.");
+      if (Array.isArray(data.web_sources) && data.web_sources.length) {
+        const sources = document.createElement("div");
+        sources.className = "web-sources";
+        const heading = document.createElement("b"); heading.textContent = "Fuentes consultadas"; sources.append(heading);
+        for (const source of data.web_sources) {
+          const item = document.createElement("div"); item.className = "web-source-item";
+          const link = document.createElement("a"); link.href = source.url; link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = source.title || source.url;
+          const read = document.createElement("button"); read.type = "button"; read.className = "small"; read.textContent = "Leer con NEXORA";
+          read.addEventListener("click", async () => {
+            read.disabled = true; read.textContent = "Leyendo…";
+            const toggle = $("web-search-toggle"); const previous = Boolean(toggle?.checked);
+            try {
+              const result = await api("/api/v1/web/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: source.url }) });
+              const payload = await result.json();
+              if (!result.ok) throw new Error(payload.error?.message || "No se pudo leer la página.");
+              if (toggle) toggle.checked = false;
+              await sendMessage("Lee y resume esta página web. Explica sus ideas principales y señala cualquier limitación. Título: " + payload.page.title + "\\nURL: " + payload.page.url + "\\nContenido:\\n" + payload.page.text);
+            } catch (error) { addMessage("assistant", error.message || "No se pudo leer la página.", true); }
+            finally { if (toggle) toggle.checked = previous; read.disabled = false; read.textContent = "Leer con NEXORA"; }
+          });
+          item.append(link, read); sources.append(item);
+        }
+        reply.querySelector(".message-body").append(sources);
+      }
       if (data.performance && !data.error) {
         const stats = data.performance;
         const details = [];
