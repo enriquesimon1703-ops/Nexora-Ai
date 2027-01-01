@@ -31,8 +31,15 @@
       <header class="topbar">
         <div class="mobile-brand"><span class="brand-mark">N</span> NEXORA AI</div>
         <div class="model-chip"><span class="status-dot" id="status-dot"></span><span id="model-label">Comprobando motor local…</span></div>
-        <button class="settings-button" id="backup-export" title="Exportar conversaciones">↓ <span>Exportar</span></button><button class="settings-button" id="backup-import" title="Importar copia de seguridad">↑ <span>Importar</span></button><input id="backup-file" type="file" accept=".json,application/json" hidden><button class="settings-button" id="memory-toggle" title="Administrar memoria">◉ <span>Memoria</span></button><button class="settings-button" id="library-toggle" title="Biblioteca local de modelos">▤ <span>Biblioteca</span></button><button class="settings-button" id="model-select" title="Seleccionar modelo GGUF">＋ <span>Elegir modelo</span></button><button class="settings-button" id="connection-toggle" title="Configurar conexión">⚙ <span>Conexión</span></button>
+        <button class="settings-button" id="backup-export" title="Exportar conversaciones">↓ <span>Exportar</span></button><button class="settings-button" id="backup-import" title="Importar copia de seguridad">↑ <span>Importar</span></button><input id="backup-file" type="file" accept=".json,application/json" hidden><button class="settings-button" id="memory-toggle" title="Administrar memoria">◉ <span>Memoria</span></button><button class="settings-button" id="devices-toggle" title="Administrar dispositivos">▣ <span>Dispositivos</span></button><button class="settings-button" id="library-toggle" title="Biblioteca local de modelos">▤ <span>Biblioteca</span></button><button class="settings-button" id="model-select" title="Seleccionar modelo GGUF">＋ <span>Elegir modelo</span></button><button class="settings-button" id="connection-toggle" title="Configurar conexión">⚙ <span>Conexión</span></button>
       </header>
+
+      <section class="memory-panel hidden" id="devices-panel" aria-label="Dispositivos autorizados">
+        <div class="panel-heading"><div><b>Dispositivos autorizados</b><p>Administra los dispositivos registrados localmente en este equipo.</p></div><button id="close-devices" class="icon-button" aria-label="Cerrar">×</button></div>
+        <div class="device-security-note"><strong>Acceso remoto desactivado</strong><span>Esta lista no crea emparejamientos ni habilita conexiones desde Internet. El registro solo será válido cuando exista un emparejamiento seguro aprobado.</span></div>
+        <div class="device-toolbar"><span id="devices-message" aria-live="polite">Conecta NEXORA Core para consultar los dispositivos.</span><button id="devices-refresh" class="secondary small" type="button">Actualizar</button></div>
+        <div id="devices-list" class="device-list" aria-live="polite"><p class="empty-memory">No se han cargado dispositivos.</p></div>
+      </section>
 
       <section class="memory-panel hidden" id="memory-panel" aria-label="Memoria persistente">
         <div class="panel-heading"><div><b>Memoria de NEXORA</b><p>Guarda notas que quieras que el modelo local tenga en cuenta en futuras conversaciones. No se guardan automáticamente.</p></div><button id="close-memory" class="icon-button" aria-label="Cerrar">×</button></div>
