@@ -915,9 +915,19 @@ window.addEventListener("pywebviewready", () => {
     host.replaceChildren();
     if (!workflow) { host.textContent = "La revisión aparecerá cuando cargues un workflow."; return; }
     let mapping;
-    try { mapping = currentNodeMapping(); }
-    catch { host.textContent = "JSON inválido: corrige el mapa avanzado."; host.dataset.invalid = "true"; return; }
+    try {
+      const raw = $("media-node-mapping").value.trim();
+      mapping = raw ? JSON.parse(raw) : {};
+      if (!mapping || typeof mapping !== "object" || Array.isArray(mapping)) throw new Error("El mapa debe ser un objeto.");
+    } catch {
+      host.textContent = "JSON inválido: corrige el mapa avanzado antes de continuar.";
+      host.dataset.invalid = "true";
+      return;
+    }
     const result = inspectNodeMapping(workflow, mapping);
+    if ($("media-kind").value !== "video" && Object.prototype.hasOwnProperty.call(mapping, "frames")) {
+      result.errors.push("Frames solo puede vincularse en workflows de vídeo.");
+    }
     host.dataset.invalid = result.errors.length ? "true" : "false";
     if (result.errors.length) {
       const title = document.createElement("strong");
