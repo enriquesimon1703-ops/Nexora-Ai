@@ -18,6 +18,22 @@ class WorkflowCatalogTests(unittest.TestCase):
             self.assertIn("requirements", item)
             self.assertIn("node_families", item)
 
+    def test_starter_image_workflow_is_valid_comfyui_api_graph(self):
+        workflow = workflow_catalog.build_starter_image_workflow("demo.safetensors")
+        from nexora_core import multimedia
+        report = multimedia.validate_workflow("image", workflow)
+        self.assertTrue(report["valid"])
+        self.assertEqual(report["nodes"], 7)
+        self.assertEqual(workflow["1"]["inputs"]["ckpt_name"], "demo.safetensors")
+        self.assertEqual(workflow["2"]["inputs"]["text"], "{{PROMPT}}")
+        self.assertEqual(workflow_catalog.starter_image_mapping()["width"],
+                         {"node_id": "4", "input": "width"})
+
+    def test_starter_image_workflow_rejects_checkpoint_paths(self):
+        for value in ("", "../model.safetensors", "folder\\\\model.safetensors", ".."):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                workflow_catalog.build_starter_image_workflow(value)
+
     def test_catalog_rejects_unknown_kind(self):
         with self.assertRaises(ValueError):
             workflow_catalog.list_workflow_blueprints("audio")
