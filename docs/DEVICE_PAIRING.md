@@ -40,4 +40,4 @@ Use an authenticated outbound desktop connection to a small pairing relay:
 
 ## Not implemented yet
 
-This document is an architecture decision, not a working remote-access feature. The current app remains local-only until the relay, cryptographic protocol, device authorization, and tests are implemented and reviewed. The relay must not be deployed with access to the Core API or user content.
+This document is an architecture decision, not a working remote-access feature. A local SQLite device-registry foundation now stores device labels, SHA-256 key fingerprints, explicit chat-only permissions, active/revoked state, and revocation timestamps. It is not connected to any pairing flow and does not authenticate a device by itself. The app remains local-only until the relay, reviewed cryptographic protocol, device authorization integration, and adversarial tests are implemented and reviewed. The relay must not be deployed with access to the Core API or user content.
