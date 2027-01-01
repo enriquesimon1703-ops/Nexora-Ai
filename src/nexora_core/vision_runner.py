@@ -30,9 +30,13 @@ class VisionGenerationError(RuntimeError):
 
 def _managed_file(path: Path, root: Path, suffixes: set[str]) -> Path:
     try:
-        if path.is_symlink():
-            raise VisionGenerationError("No se permiten enlaces simbólicos en Vision.")
         resolved_root = root.resolve(strict=True)
+        relative = path.relative_to(root)
+        cursor = root
+        for part in relative.parts:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise VisionGenerationError("No se permiten enlaces simbólicos en Vision.")
         resolved = path.resolve(strict=True)
         resolved.relative_to(resolved_root)
         if not resolved.is_file() or resolved.suffix.lower() not in suffixes:
@@ -130,18 +134,14 @@ def generate_image(
             command,
             cwd=str(runtime_dir),
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             timeout=MAX_GENERATION_SECONDS,
             check=False,
             shell=False,
         )
         if completed.returncode != 0:
-            detail = completed.stderr.decode("utf-8", errors="replace")[-1200:]
-            raise VisionGenerationError(
-                "El motor local no pudo completar la generación."
-                + (f" Detalle: {detail}" if detail else "")
-            )
+            raise VisionGenerationError("El motor local no pudo completar la generación. Revisa el runtime y el modelo instalado.")
         if output.is_symlink() or not output.is_file():
             raise VisionGenerationError("El motor no produjo un archivo de imagen válido.")
         if output.stat().st_size <= 0 or output.stat().st_size > MAX_OUTPUT_BYTES:
