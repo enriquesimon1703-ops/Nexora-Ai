@@ -104,7 +104,6 @@ def probe_runtime(data_dir: Path) -> dict[str, Any]:
         "negative_prompt": "-n" in option_tokens or "--negative-prompt" in option_tokens,
         "output_file": "-o" in option_tokens or "--output" in option_tokens,
     }
-    lowered = output.casefold()
     return {
         "ok": True,
         "executable": executable.relative_to(data_root / "vision" / "runtime").as_posix(),
