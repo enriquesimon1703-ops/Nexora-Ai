@@ -1176,7 +1176,71 @@ window.addEventListener("pywebviewready", () => {
   });
   $("media-kind").addEventListener("change", async () => {
     activeWorkflow = null;
+    $("media-workflow-report").textContent = "Carga un workflow del tipo seleccionado y analiza su compatibilidad.";
     try { await refreshProfiles(); await refreshPresets(); } catch (error) { setMessage(error.message); }
+  });
+  $("media-workflow-inspect").addEventListener("click", async () => {
+    const inspectButton = $("media-workflow-inspect");
+    const reportHost = $("media-workflow-report");
+    inspectButton.disabled = true;
+    reportHost.textContent = "Analizando estructura del workflow…";
+    try {
+      const workflow = await readSelectedWorkflow();
+      const response = await api("/api/v1/media/workflows/inspect", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: $("media-kind").value, workflow })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message || "No se pudo analizar el workflow.");
+      const report = data.inspection;
+      reportHost.replaceChildren();
+      const heading = document.createElement("strong");
+      heading.textContent = "Análisis estructural completado · " + report.node_count + " nodos";
+      reportHost.append(heading);
+      const addSection = (title, items, emptyText) => {
+        const section = document.createElement("div");
+        const label = document.createElement("strong");
+        label.textContent = title;
+        section.append(label);
+        const list = document.createElement("ul");
+        for (const item of (items || []).slice(0, 40)) {
+          const entry = document.createElement("li");
+          entry.textContent = typeof item === "string" ? item :
+            item.node_id + " · " + item.input + " → " + item.value;
+          list.append(entry);
+        }
+        if (!list.childElementCount) {
+          const entry = document.createElement("li");
+          entry.textContent = emptyText;
+          list.append(entry);
+        }
+        section.append(list);
+        reportHost.append(section);
+      };
+      addSection("Referencias de modelos detectadas (no verifican instalación)", report.model_references,
+        "No se detectaron nombres de modelos en las entradas.");
+      addSection("Posibles nodos externos / custom nodes", report.custom_node_candidates,
+        "No se detectaron candidatos por heurística.");
+      for (const [role, items] of Object.entries(report.possible_components || {})) {
+        const labels = {
+          checkpoint_loaders: "Posibles cargadores de checkpoint",
+          samplers: "Posibles samplers",
+          latent_or_image_inputs: "Posibles entradas de imagen/latent",
+          video_nodes: "Posibles nodos de vídeo",
+          output_nodes: "Posibles nodos de salida"
+        };
+        addSection(labels[role] || role, items, "No se identificaron nodos de esta categoría.");
+      }
+      const summary = document.createElement("p");
+      summary.textContent = "Tipos de nodo: " + (report.node_types || []).join(", ") +
+        ". Entradas conectadas detectadas: " + report.linked_inputs + ".";
+      reportHost.append(summary);
+      addSection("Límites del análisis", report.limitations, "");
+      setMessage("Análisis terminado. Revisa las dependencias antes de enviar el workflow a ComfyUI.");
+    } catch (error) {
+      reportHost.textContent = error.message || "No se pudo analizar el workflow.";
+      setMessage(error.message || "No se pudo analizar el workflow.");
+    } finally { inspectButton.disabled = false; }
   });
   const panel = button.closest("details");
   panel?.addEventListener("toggle", async () => {
