@@ -7,6 +7,7 @@ managed Vision directories.
 from __future__ import annotations
 
 import subprocess
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,40 @@ ALLOWED_OUTPUT_FORMATS = {"PNG": ".png", "WEBP": ".webp", "JPEG": ".jpg"}
 
 class VisionGenerationError(RuntimeError):
     """Raised when a local image generation request cannot be completed."""
+
+
+class VisionGenerationCancelled(VisionGenerationError):
+    """Raised when the caller cancels an active local generation."""
+
+
+def _stop_process(process) -> None:
+    """Stop only the child process created by this adapter."""
+    if process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.communicate(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.communicate()
+
+
+def _wait_for_process(process, *, cancel_event=None, timeout_seconds=MAX_GENERATION_SECONDS) -> None:
+    """Wait in short intervals so UI/API callers can cancel promptly."""
+    deadline = time.monotonic() + timeout_seconds
+    while True:
+        if cancel_event is not None and cancel_event.is_set():
+            _stop_process(process)
+            raise VisionGenerationCancelled("La generación fue cancelada.")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            _stop_process(process)
+            raise subprocess.TimeoutExpired(process.args, timeout_seconds)
+        try:
+            process.communicate(timeout=min(0.25, remaining))
+            return
+        except subprocess.TimeoutExpired:
+            continue
 
 
 def _managed_file(path: Path, root: Path, suffixes: set[str]) -> Path:
@@ -94,6 +129,7 @@ def generate_image(
     steps: int = 20,
     seed: int = 42,
     data_dir: Path | None = None,
+    cancel_event: Any = None,
 ) -> dict[str, Any]:
     """Run one bounded local generation and return validated image bytes + metadata."""
     root = (data_dir or default_data_dir()).resolve()
@@ -130,17 +166,16 @@ def generate_image(
         steps=steps, seed=seed,
     )
     try:
-        completed = subprocess.run(
+        process = subprocess.Popen(
             command,
             cwd=str(runtime_dir),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=MAX_GENERATION_SECONDS,
-            check=False,
             shell=False,
         )
-        if completed.returncode != 0:
+        _wait_for_process(process, cancel_event=cancel_event)
+        if process.returncode != 0:
             raise VisionGenerationError("El motor local no pudo completar la generación. Revisa el runtime y el modelo instalado.")
         if output.is_symlink() or not output.is_file():
             raise VisionGenerationError("El motor no produjo un archivo de imagen válido.")
