@@ -122,10 +122,33 @@ def check_workflow_dependencies(kind: str, workflow: dict[str, Any]) -> dict[str
         try:
             info = _request_json("/object_info/" + quote(str(class_type), safe=""))
             exists = isinstance(info, dict) and str(class_type) in info
-            node_results.append({"class_type": str(class_type),
-                                 "status": "available" if exists else "unknown"})
+            node_info = info.get(str(class_type), {}) if exists else {}
+            schema = node_info.get("input", {}) if isinstance(node_info, dict) else {}
+            required = schema.get("required") if isinstance(schema, dict) else None
+            workflow_inputs = workflow.get(next(
+                (node_id for node_id, node in workflow.items()
+                 if isinstance(node, dict) and str(node.get("class_type")) == str(class_type)),
+                ""
+            ), {}).get("inputs", {})
+            if isinstance(required, dict) and isinstance(workflow_inputs, dict):
+                missing = sorted(str(name) for name in required if name not in workflow_inputs)
+                compatibility = "incompatible" if missing else "compatible"
+            else:
+                missing = []
+                compatibility = "unknown"
+            node_results.append({
+                "class_type": str(class_type),
+                "status": "available" if exists else "unknown",
+                "compatibility": compatibility,
+                "missing_required_inputs": missing,
+                "detail": ("Faltan entradas obligatorias: " + ", ".join(missing))
+                    if missing else ("Entradas obligatorias presentes." if compatibility == "compatible"
+                                     else "ComfyUI no expuso un esquema verificable para este nodo.")
+            })
         except MediaEngineError:
-            node_results.append({"class_type": str(class_type), "status": "unknown"})
+            node_results.append({"class_type": str(class_type), "status": "unknown",
+                                 "compatibility": "unknown", "missing_required_inputs": [],
+                                 "detail": "No se pudo consultar el esquema del nodo."})
     return {
         "available": True, "provider": "ComfyUI", "local_only": True,
         "models": model_results, "nodes": node_results,
@@ -133,7 +156,8 @@ def check_workflow_dependencies(kind: str, workflow: dict[str, Any]) -> dict[str
             "models_found": sum(item["status"] == "available" for item in model_results),
             "models_unverified": sum(item["status"] != "available" for item in model_results),
             "nodes_found": sum(item["status"] == "available" for item in node_results),
-            "nodes_unverified": sum(item["status"] != "available" for item in node_results)
+            "nodes_unverified": sum(item["status"] != "available" for item in node_results),
+            "nodes_incompatible": sum(item.get("compatibility") == "incompatible" for item in node_results)
         },
         "limitations": [
             "Un modelo no encontrado puede estar en otra carpeta o usar un nombre distinto; no se descarga automáticamente.",
@@ -178,15 +202,22 @@ def build_media_setup_plan(kind: str, workflow: dict[str, Any]) -> dict[str, Any
         })
 
     for index, node in enumerate(dependencies.get("nodes", [])[:200]):
-        if node.get("status") == "available":
-            continue
         class_type = str(node.get("class_type", "Nodo desconocido"))[:160]
-        steps.append({
-            "id": "node-" + str(index),
-            "status": "manual_review",
-            "title": "Verificar nodo o extensión: " + class_type,
-            "detail": "No se confirmó este tipo de nodo en la API local. Revisa si pertenece a ComfyUI estándar o a una extensión; verifica su fuente, compatibilidad y versión antes de instalar.",
-        })
+        if node.get("status") != "available":
+            steps.append({
+                "id": "node-" + str(index),
+                "status": "manual_review",
+                "title": "Verificar nodo o extensión: " + class_type,
+                "detail": "No se confirmó este tipo de nodo en la API local. Revisa si pertenece a ComfyUI estándar o a una extensión; verifica su fuente, compatibilidad y versión antes de instalar.",
+            })
+        elif node.get("compatibility") == "incompatible":
+            missing = ", ".join(node.get("missing_required_inputs", []))
+            steps.append({
+                "id": "node-inputs-" + str(index),
+                "status": "required",
+                "title": "Completar entradas del nodo: " + class_type,
+                "detail": "El workflow no incluye estas entradas obligatorias según el esquema local: " + missing + ". Edita el workflow en ComfyUI y vuelve a analizarlo.",
+            })
 
     for candidate in inspection.get("custom_node_candidates", [])[:100]:
         if not any(candidate == item.get("class_type") for item in dependencies.get("nodes", [])):
@@ -201,7 +232,10 @@ def build_media_setup_plan(kind: str, workflow: dict[str, Any]) -> dict[str, Any
 
     complete = bool(dependencies.get("available")) and not any(
         item.get("status") != "available" for item in dependencies.get("models", [])
-    ) and not any(item.get("status") != "available" for item in dependencies.get("nodes", []))
+    ) and not any(
+        item.get("status") != "available" or item.get("compatibility") == "incompatible"
+        for item in dependencies.get("nodes", [])
+    )
     if complete:
         steps.append({
             "id": "validation",
