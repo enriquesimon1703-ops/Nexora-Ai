@@ -123,3 +123,11 @@
 .mapping-preview-row{margin:0;color:#aebbd2;line-height:1.5}
 .mapping-error{margin:0;color:#ff9b9b;line-height:1.5}
 .media-mapping-preview[data-invalid="true"]{border-color:#9b4545;background:#211014}
+
+.media-job-history{display:grid;gap:9px;margin:12px 0;padding:12px;border:1px solid #35415a;border-radius:10px;background:#0b1320}
+.media-history-item{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:10px 0;border-top:1px solid #283449}
+.media-history-item:first-child{border-top:0}
+.media-history-item p{margin:5px 0;color:#c2cce0;font-size:12px;overflow-wrap:anywhere}
+.media-history-item small{color:#8e9bb2;font-size:10px}
+.media-history-item .workflow-profile-actions{flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:620px){.media-history-item{flex-direction:column}.media-history-item .workflow-profile-actions{justify-content:flex-start}}
