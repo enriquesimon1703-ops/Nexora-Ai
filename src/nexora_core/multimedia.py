@@ -248,6 +248,81 @@ def engine_status() -> dict[str, Any]:
                 "capabilities": ["image", "video"], "error": str(exc)}
 
 
+
+def engine_diagnostics() -> dict[str, Any]:
+    """Read local ComfyUI system and common model catalogs without changing them."""
+    try:
+        stats = _request_json("/system_stats")
+    except MediaEngineError as exc:
+        return {
+            "available": False,
+            "provider": "ComfyUI",
+            "local_only": True,
+            "error": str(exc),
+            "devices": [],
+            "models": [],
+            "limitations": ["ComfyUI no respondió; no se pudo consultar el inventario local."],
+        }
+
+    system = stats.get("system", {}) if isinstance(stats, dict) else {}
+    raw_devices = stats.get("devices", []) if isinstance(stats, dict) else []
+    devices = []
+    if isinstance(raw_devices, list):
+        for item in raw_devices[:16]:
+            if not isinstance(item, dict):
+                continue
+            device = {"name": str(item.get("name") or "Dispositivo sin nombre")[:160]}
+            for source, target in (("type", "type"), ("vram_total", "vram_total_bytes"),
+                                   ("vram_free", "vram_free_bytes")):
+                value = item.get(source)
+                if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
+                    device[target] = int(value)
+                elif source == "type" and isinstance(value, str):
+                    device[target] = value[:80]
+            devices.append(device)
+
+    folders = (
+        ("checkpoints", "Checkpoints"),
+        ("loras", "LoRA"),
+        ("vae", "VAE"),
+        ("diffusion_models", "Modelos de difusión"),
+        ("controlnet", "ControlNet"),
+        ("embeddings", "Embeddings"),
+        ("upscale_models", "Upscalers"),
+    )
+    models = []
+    for folder, label in folders:
+        try:
+            listing = _request_json("/models/" + quote(folder, safe=""))
+            if isinstance(listing, list):
+                names = [str(value)[:240] for value in listing if isinstance(value, str)]
+                models.append({"folder": folder, "label": label, "status": "available",
+                               "count": len(names), "examples": names[:5]})
+            else:
+                models.append({"folder": folder, "label": label, "status": "unknown",
+                               "count": None, "examples": []})
+        except MediaEngineError:
+            models.append({"folder": folder, "label": label, "status": "unknown",
+                           "count": None, "examples": []})
+
+    return {
+        "available": True,
+        "provider": "ComfyUI",
+        "local_only": True,
+        "system": {
+            "comfyui_version": str(system.get("comfyui_version", ""))[:80],
+            "python_version": str(system.get("python_version", ""))[:80],
+        },
+        "devices": devices,
+        "models": models,
+        "limitations": [
+            "El inventario muestra solo los catálogos expuestos por ComfyUI; una carpeta alternativa puede no aparecer aquí.",
+            "La presencia de un modelo o dispositivo no garantiza que un workflow concreto funcione ni que quepa en la VRAM.",
+            "Esta consulta es de solo lectura: no descarga modelos, no instala nodos y no inicia generaciones.",
+        ],
+    }
+
+
 def _replace_prompt(value: Any, prompt: str) -> Any:
     if isinstance(value, dict):
         return {key: _replace_prompt(item, prompt) for key, item in value.items()}
