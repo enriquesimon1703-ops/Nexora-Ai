@@ -996,7 +996,7 @@ class NexoraHandler(BaseHTTPRequestHandler):
             raw_stats = raw_stats if isinstance(raw_stats, dict) else {}
             performance: dict[str, Any] = {
                 "elapsed_seconds": raw_stats.get("elapsed_seconds", round(elapsed_seconds, 3)),
-                "history_messages": len(history) - 1,
+                "history_messages": max(0, len(history) - 2),
                 "history_characters": history_characters,
                 "context_window": int(settings.get("context_size", getattr(provider, "context_size", 4096))),
             }
