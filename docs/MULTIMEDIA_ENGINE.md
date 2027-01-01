@@ -161,3 +161,9 @@ La interfaz ofrece filtros combinables por tipo, texto, colección, etiqueta y f
 - `GET /api/v1/media/library?favorite=true&tag=Naturaleza&collection_id=...` para combinar filtros.
 
 La base de datos migra automáticamente los archivos ya existentes añadiendo el indicador de favorito y el campo de etiquetas, sin eliminar las copias ni los metadatos anteriores. Las asociaciones con colecciones usan tablas relacionadas y se eliminan al borrar el archivo o la colección. Las etiquetas se validan y se normalizan para evitar duplicados que solo difieran en mayúsculas/minúsculas.
+
+## Workflow inicial de imagen sin importar JSON
+
+En el Estudio multimedia, el usuario puede escribir el nombre exacto de un checkpoint que ya esté instalado en ComfyUI y pulsar **Crear workflow inicial de imagen**. NEXORA consulta el catálogo local `/models/checkpoints`; solo genera el grafo si el archivo aparece allí. El endpoint autenticado `GET /api/v1/media/workflows/starter?checkpoint=nombre.safetensors` devuelve un workflow API con nodos estándar de ComfyUI (carga de checkpoint, codificación positiva/negativa, latente, sampler, decodificación y guardado), además de un mapa explícito para resolución, steps, CFG, sampler y seed.
+
+El flujo inicial usa 1024 × 1024, 30 steps, CFG 7 y sampler Euler como valores de partida. Se puede ajustar desde los controles existentes del estudio. El grafo no incluye pesos de modelos ni instala dependencias; tampoco garantiza que cualquier checkpoint sea SDXL o que funcione con el backend AMD de este equipo. El usuario debe analizar compatibilidad y comenzar con una prueba pequeña. La creación del workflow no ejecuta una generación ni confirma calidad, rendimiento o compatibilidad de GPU.
