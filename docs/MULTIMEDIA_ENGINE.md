@@ -146,3 +146,18 @@ La API autenticada incluye:
 La importación reutiliza la descarga validada de ComfyUI, admite PNG, JPEG, WebP, GIF, MP4 y WebM, y mantiene el límite de 100 MB por archivo. La API comprueba UUID, extensión/MIME, tipo de medio y contención de ruta; rechaza nombres arbitrarios, rutas fuera de la biblioteca y enlaces simbólicos. Las operaciones requieren el token local de NEXORA. La interfaz permite buscar, filtrar, previsualizar, descargar y eliminar archivos.
 
 La biblioteca es independiente del historial de generaciones: borrar un registro del historial no afecta una copia ya guardada, y eliminar un elemento de la biblioteca no borra el resultado original de ComfyUI. Las copias locales ocupan espacio en el disco y se eliminan solo cuando el usuario confirma la acción. No hay sincronización en la nube ni copia automática entre equipos. El usuario debe mantener espacio disponible y respaldar la carpeta de datos de NEXORA si desea conservar la biblioteca ante una reinstalación o fallo del disco.
+
+
+### Organización de la biblioteca: favoritos, etiquetas y colecciones
+
+La biblioteca permite marcar archivos como favoritos, asignar hasta 20 etiquetas por archivo (cada una de hasta 30 caracteres) y asociar un archivo a varias colecciones. Las colecciones tienen nombres únicos de hasta 60 caracteres y se guardan localmente. El usuario puede crear y eliminar colecciones; eliminarlas solo quita la agrupación y no borra los archivos. Los cambios de favoritos, etiquetas y colecciones permanecen después de cerrar y volver a abrir NEXORA.
+
+La interfaz ofrece filtros combinables por tipo, texto, colección, etiqueta y favoritos. Los endpoints autenticados adicionales son:
+
+- `GET /api/v1/media/collections` para listar colecciones y el número de archivos asignados.
+- `POST /api/v1/media/collections` con `{"name":"Paisajes"}` para crear una colección.
+- `DELETE /api/v1/media/collections/{collection_id}` para eliminar la agrupación sin borrar los archivos.
+- `POST /api/v1/media/library/{asset_id}/metadata` con `{"is_favorite":true,"tags":["Naturaleza"],"collection_ids":["..."]}` para guardar la organización de un archivo.
+- `GET /api/v1/media/library?favorite=true&tag=Naturaleza&collection_id=...` para combinar filtros.
+
+La base de datos migra automáticamente los archivos ya existentes añadiendo el indicador de favorito y el campo de etiquetas, sin eliminar las copias ni los metadatos anteriores. Las asociaciones con colecciones usan tablas relacionadas y se eliminan al borrar el archivo o la colección. Las etiquetas se validan y se normalizan para evitar duplicados que solo difieran en mayúsculas/minúsculas.
