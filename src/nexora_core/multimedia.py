@@ -143,6 +143,100 @@ def check_workflow_dependencies(kind: str, workflow: dict[str, Any]) -> dict[str
     }
 
 
+def build_media_setup_plan(kind: str, workflow: dict[str, Any]) -> dict[str, Any]:
+    """Build a read-only, workflow-specific setup plan from local dependency checks."""
+    dependencies = check_workflow_dependencies(kind, workflow)
+    inspection = inspect_workflow(kind, workflow)
+    steps: list[dict[str, str]] = []
+
+    if not dependencies.get("available"):
+        steps.append({
+            "id": "comfyui",
+            "status": "required",
+            "title": "Instalar o iniciar ComfyUI local",
+            "detail": "NEXORA no pudo consultar ComfyUI en este equipo. Instala ComfyUI siguiendo su documentación oficial y arráncalo en localhost:8188.",
+        })
+    else:
+        steps.append({
+            "id": "comfyui",
+            "status": "complete",
+            "title": "ComfyUI local detectado",
+            "detail": "El motor respondió a la API local. Esto no confirma que el workflow pueda generar correctamente.",
+        })
+
+    for index, model in enumerate(dependencies.get("models", [])[:100]):
+        status = model.get("status")
+        if status == "available":
+            continue
+        value = str(model.get("value", "Referencia de modelo"))[:240]
+        steps.append({
+            "id": "model-" + str(index),
+            "status": "manual_review",
+            "title": "Revisar modelo: " + value,
+            "detail": str(model.get("detail", "Confirma el modelo y su carpeta en ComfyUI."))[:500]
+                + " Añádelo únicamente desde una fuente confiable y vuelve a comprobar el inventario.",
+        })
+
+    for index, node in enumerate(dependencies.get("nodes", [])[:200]):
+        if node.get("status") == "available":
+            continue
+        class_type = str(node.get("class_type", "Nodo desconocido"))[:160]
+        steps.append({
+            "id": "node-" + str(index),
+            "status": "manual_review",
+            "title": "Verificar nodo o extensión: " + class_type,
+            "detail": "No se confirmó este tipo de nodo en la API local. Revisa si pertenece a ComfyUI estándar o a una extensión; verifica su fuente, compatibilidad y versión antes de instalar.",
+        })
+
+    for candidate in inspection.get("custom_node_candidates", [])[:100]:
+        if not any(candidate == item.get("class_type") for item in dependencies.get("nodes", [])):
+            continue
+        if not any(candidate in step["title"] for step in steps):
+            steps.append({
+                "id": "extension-" + str(len(steps)),
+                "status": "manual_review",
+                "title": "Revisar posible extensión: " + str(candidate)[:160],
+                "detail": "El nombre parece corresponder a un nodo externo. La clasificación es heurística; verifica su origen y requisitos antes de instalar.",
+            })
+
+    complete = bool(dependencies.get("available")) and not any(
+        item.get("status") != "available" for item in dependencies.get("models", [])
+    ) and not any(item.get("status") != "available" for item in dependencies.get("nodes", []))
+    if complete:
+        steps.append({
+            "id": "validation",
+            "status": "next",
+            "title": "Probar el workflow en ComfyUI",
+            "detail": "Las dependencias visibles están presentes. Ejecuta primero una prueba pequeña en ComfyUI y revisa la salida antes de usar trabajos grandes.",
+        })
+    else:
+        steps.append({
+            "id": "recheck",
+            "status": "next",
+            "title": "Volver a comprobar las dependencias",
+            "detail": "Después de resolver las revisiones manuales, ejecuta de nuevo el diagnóstico desde NEXORA.",
+        })
+
+    return {
+        "kind": kind,
+        "available": dependencies.get("available", False),
+        "read_only": True,
+        "installation_performed": False,
+        "status": "ready_to_test" if complete else "setup_required",
+        "steps": steps[:202],
+        "dependency_summary": dependencies.get("summary", {
+            "models_found": 0, "models_unverified": len(dependencies.get("models", [])),
+            "nodes_found": 0, "nodes_unverified": len(dependencies.get("nodes", [])),
+        }),
+        "limitations": [
+            "Este plan no instala software, extensiones ni modelos y no ejecuta comandos.",
+            "La detección de nombres y nodos no garantiza compatibilidad de versiones, memoria GPU ni calidad de generación.",
+            "Las extensiones de ComfyUI ejecutan código local; revisa su procedencia antes de instalarlas.",
+            "La comprobación solo ve los catálogos que ComfyUI expone; las rutas alternativas pueden requerir revisión manual.",
+        ],
+    }
+
+
 def engine_status() -> dict[str, Any]:
     try:
         _request("/system_stats")
