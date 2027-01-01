@@ -15,6 +15,9 @@ class VisionBackendInventoryTests(unittest.TestCase):
         self.assertFalse(result["backend_installed"])
         self.assertEqual(result["model_count"], 0)
         self.assertFalse(result["generation_available"])
+        self.assertIn("platform_supported", result)
+        self.assertIn("free_disk_bytes", result)
+        self.assertTrue(result["next_step"])
 
     def test_inventory_detects_managed_executable_and_model(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -30,6 +33,9 @@ class VisionBackendInventoryTests(unittest.TestCase):
         self.assertTrue(result["backend_installed"])
         self.assertEqual(result["backend_executable"], "sd-cli.exe")
         self.assertEqual(result["models"][0]["format"], "safetensors")
+        self.assertTrue(result["runtime_directory_ready"])
+        self.assertTrue(result["models_directory_ready"])
+        self.assertTrue(result["next_step"])
         self.assertFalse(result["generation_available"])
 
     def test_inventory_ignores_symlinked_models_and_runtime(self):
