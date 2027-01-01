@@ -1308,6 +1308,57 @@ window.addEventListener("pywebviewready", () => {
       setMessage(error.message || "No se pudo comprobar el inventario local.");
     } finally { checkButton.disabled = false; }
   });
+  $("media-setup-plan").addEventListener("click", async () => {
+    const planButton = $("media-setup-plan");
+    const reportHost = $("media-workflow-report");
+    planButton.disabled = true;
+    reportHost.textContent = "Preparando el plan de instalación local…";
+    try {
+      const workflow = await readSelectedWorkflow();
+      const response = await api("/api/v1/media/setup/plan", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: $("media-kind").value, workflow })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message || "No se pudo preparar el plan.");
+      const plan = data.setup_plan;
+      reportHost.replaceChildren();
+      const heading = document.createElement("strong");
+      heading.textContent = plan.status === "ready_to_test"
+        ? "Preparación básica completada · listo para prueba"
+        : "Plan de preparación · requiere revisiones";
+      reportHost.append(heading);
+      const summary = document.createElement("p");
+      const counts = plan.dependency_summary || {};
+      summary.textContent = "Modelos confirmados: " + (counts.models_found ?? 0) +
+        " · Modelos por revisar: " + (counts.models_unverified ?? 0) +
+        " · Nodos confirmados: " + (counts.nodes_found ?? 0) +
+        " · Nodos por revisar: " + (counts.nodes_unverified ?? 0);
+      reportHost.append(summary);
+      const list = document.createElement("ol");
+      for (const step of (plan.steps || [])) {
+        const item = document.createElement("li");
+        const title = document.createElement("strong");
+        title.textContent = step.title + " · " + (
+          step.status === "complete" ? "Completado" :
+          step.status === "required" ? "Requerido" :
+          step.status === "manual_review" ? "Revisión manual" : "Siguiente paso"
+        );
+        const detail = document.createElement("p");
+        detail.textContent = step.detail;
+        item.append(title, detail);
+        list.append(item);
+      }
+      reportHost.append(list);
+      const note = document.createElement("p");
+      note.textContent = "Modo de solo lectura: NEXORA no instaló, descargó ni modificó nada. Revisa las fuentes oficiales y vuelve a ejecutar el diagnóstico después de preparar el equipo.";
+      reportHost.append(note);
+      setMessage("Plan preparado. No se ejecutó ninguna instalación.");
+    } catch (error) {
+      reportHost.textContent = error.message || "No se pudo preparar el plan.";
+      setMessage(error.message || "No se pudo preparar el plan.");
+    } finally { planButton.disabled = false; }
+  });
   const panel = button.closest("details");
   panel?.addEventListener("toggle", async () => {
     if (!panel.open || !state.token) return;
