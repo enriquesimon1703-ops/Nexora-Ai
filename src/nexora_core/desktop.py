@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import subprocess
 import sys
 import threading
 from functools import partial
@@ -54,6 +55,13 @@ def _check_model_resources(model_path: Path) -> dict:
     except OSError as exc:
         return {"ok": False, "error": f"No se pudo consultar el tamaño del modelo: {exc}"}
     return _model_ram_preflight(size, _available_ram_bytes())
+
+
+def _media_setup_script_path() -> Path:
+    """Locate the bundled read-only ComfyUI setup assistant."""
+    bundle_root = getattr(sys, "_MEIPASS", None)
+    root = Path(bundle_root) if bundle_root else Path(__file__).resolve().parents[2]
+    return root / "scripts" / "setup-media-windows.ps1"
 
 
 class QuietStaticHandler(SimpleHTTPRequestHandler):
@@ -247,6 +255,23 @@ class DesktopBridge:
             return {"ok": True, "folder": str(self.models_dir)}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
+
+    def launch_media_setup(self) -> dict:
+        """Launch the bundled, read-only Windows ComfyUI preparation assistant."""
+        if sys.platform != "win32":
+            return {"ok": False, "error": "El asistente multimedia está disponible en la aplicación Windows."}
+        script = _media_setup_script_path()
+        if not script.is_file():
+            return {"ok": False, "error": "No se encontró el asistente multimedia incluido en esta instalación."}
+        try:
+            subprocess.Popen(
+                ["powershell.exe", "-NoLogo", "-NoProfile", "-File", str(script)],
+                creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0),
+                close_fds=True,
+            )
+            return {"ok": True, "launched": True}
+        except OSError as exc:
+            return {"ok": False, "error": f"No se pudo abrir PowerShell: {exc}"}
 
     def get_system_metrics(self) -> dict:
         """Return measured local CPU/RAM metrics without guessing GPU usage."""
