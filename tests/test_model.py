@@ -17,9 +17,11 @@ class GpuLayerConfigurationTests(unittest.TestCase):
             self.assertEqual(_gpu_layers_from_env(), 24)
         with patch.dict(os.environ, {"NEXORA_GPU_LAYERS": "-1"}):
             self.assertEqual(_gpu_layers_from_env(), -1)
+        with patch.dict(os.environ, {"NEXORA_GPU_LAYERS": "-2"}):
+            self.assertEqual(_gpu_layers_from_env(), -2)
 
     def test_gpu_layers_reject_invalid_values(self):
-        for value in ("abc", "-2", "201"):
+        for value in ("abc", "-3", "201"):
             with self.subTest(value=value), patch.dict(os.environ, {"NEXORA_GPU_LAYERS": value}):
                 with self.assertRaises(ValueError):
                     _gpu_layers_from_env()
