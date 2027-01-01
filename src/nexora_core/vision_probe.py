@@ -14,6 +14,10 @@ MAX_PROBE_SECONDS = 10
 MAX_HELP_CHARS = 120_000
 
 
+def _is_windows() -> bool:
+    return os.name == "nt"
+
+
 class VisionProbeError(RuntimeError):
     """Raised when the managed CLI cannot pass the help probe."""
 
@@ -56,7 +60,7 @@ def _find_cli(runtime_dir: Path) -> Path:
 
 def probe_runtime(data_dir: Path) -> dict[str, Any]:
     """Run the CLI help command only; call solely after explicit user action."""
-    if os.name != "nt":
+    if not _is_windows():
         raise VisionProbeError("La prueba del ejecutable está disponible únicamente en Windows.")
     data_root = Path(data_dir).resolve()
     executable = _find_cli(data_root / "vision" / "runtime")
