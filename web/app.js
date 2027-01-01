@@ -510,6 +510,7 @@ function renderVisionBackend(info) {
   };
   set("vision-engine-name", info?.backend || "stable-diffusion.cpp");
   set("vision-engine-status", states[info?.status] || "Estado desconocido");
+  set("vision-engine-path", info?.backend_executable_relative_path || "No instalado");
   set("vision-model-count", String(info?.model_count || 0));
   set("vision-engine-generation", info?.generation_available ? "Disponible" : "No disponible");
   set("vision-engine-platform", (info?.platform || "—") + " · " + (info?.architecture || "—"));
