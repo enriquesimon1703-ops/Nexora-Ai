@@ -786,6 +786,104 @@ window.addEventListener("pywebviewready", () => {
   let profiles = [];
   const profileSelect = $("media-profile-select");
   const historyHost = $("media-job-history");
+  const libraryHost = $("media-library-items");
+  const librarySearch = $("media-library-search");
+  const libraryKind = $("media-library-kind");
+  function addLibraryImportButton(card, jobId, index) {
+    const save = document.createElement("button");
+    save.type = "button";
+    save.className = "secondary";
+    save.textContent = "Guardar en biblioteca";
+    save.addEventListener("click", async () => {
+      save.disabled = true;
+      try {
+        const response = await api("/api/v1/media/jobs/" + encodeURIComponent(jobId) + "/import", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ output_index: index })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error?.message || "No se pudo guardar el archivo.");
+        save.textContent = "Guardado en biblioteca";
+        setMessage("Archivo copiado a la biblioteca local de NEXORA.");
+        await loadMediaLibrary();
+      } catch (error) {
+        setMessage(error.message || "No se pudo guardar el archivo.");
+        save.disabled = false;
+      }
+    });
+    card.append(save);
+  }
+  async function loadMediaLibrary() {
+    if (!libraryHost || !state.token) return;
+    const params = new URLSearchParams();
+    if (libraryKind?.value) params.set("kind", libraryKind.value);
+    if (librarySearch?.value.trim()) params.set("q", librarySearch.value.trim());
+    params.set("limit", "100");
+    const response = await api("/api/v1/media/library?" + params.toString(), { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message || "No se pudo cargar la biblioteca.");
+    libraryHost.replaceChildren();
+    const assets = data.assets || [];
+    if (!assets.length) {
+      libraryHost.textContent = "No hay archivos guardados que coincidan con la búsqueda.";
+      return;
+    }
+    for (const asset of assets) {
+      const card = document.createElement("article");
+      card.className = "media-library-card";
+      const fileResponse = await api("/api/v1/media/library/" + encodeURIComponent(asset.id) + "/file", { cache: "no-store" });
+      if (fileResponse.ok) {
+        const blob = await fileResponse.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        if (asset.mime_type.startsWith("image/")) {
+          const preview = document.createElement("img");
+          preview.src = objectUrl;
+          preview.alt = "Archivo multimedia guardado";
+          card.append(preview);
+        } else if (asset.mime_type.startsWith("video/")) {
+          const preview = document.createElement("video");
+          preview.src = objectUrl;
+          preview.controls = true;
+          preview.playsInline = true;
+          card.append(preview);
+        }
+        const download = document.createElement("a");
+        download.href = objectUrl;
+        download.download = asset.filename;
+        download.textContent = "Descargar archivo";
+        card.append(download);
+      } else {
+        const missing = document.createElement("p");
+        missing.textContent = "El archivo no está disponible en el disco.";
+        card.append(missing);
+      }
+      const prompt = document.createElement("p");
+      prompt.textContent = asset.prompt;
+      const meta = document.createElement("small");
+      meta.textContent = (asset.kind === "video" ? "Vídeo" : "Imagen") + " · " +
+        (asset.size / (1024 * 1024)).toFixed(2) + " MB · " +
+        new Date(asset.created_at).toLocaleString();
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "secondary";
+      remove.textContent = "Eliminar archivo";
+      remove.addEventListener("click", async () => {
+        if (!window.confirm("¿Eliminar permanentemente este archivo de la biblioteca local?")) return;
+        remove.disabled = true;
+        try {
+          const deleted = await api("/api/v1/media/library/" + encodeURIComponent(asset.id), { method: "DELETE" });
+          const result = await deleted.json();
+          if (!deleted.ok) throw new Error(result.error?.message || "No se pudo eliminar el archivo.");
+          await loadMediaLibrary();
+        } catch (error) {
+          setMessage(error.message || "No se pudo eliminar el archivo.");
+          remove.disabled = false;
+        }
+      });
+      card.append(prompt, meta, remove);
+      libraryHost.append(card);
+    }
+  }
   function mediaOutputCard(jobId, output, index, blob) {
     const objectUrl = URL.createObjectURL(blob);
     const card = document.createElement("div");
@@ -807,6 +905,7 @@ window.addEventListener("pywebviewready", () => {
     download.download = output.filename || "nexora-media";
     download.textContent = "Descargar " + (output.filename || "archivo generado");
     card.append(download);
+    addLibraryImportButton(card, jobId, index);
     return card;
   }
   async function loadMediaHistory() {
@@ -1687,6 +1786,7 @@ window.addEventListener("pywebviewready", () => {
               download.download = output.filename || "nexora-media";
               download.textContent = "Descargar " + (output.filename || "archivo generado");
               card.append(download);
+              addLibraryImportButton(card, jobId, index);
               $("media-results").append(card);
             }
             setMessage("Resultados listos. Puedes verlos y descargarlos aquí.");
@@ -1709,6 +1809,22 @@ window.addEventListener("pywebviewready", () => {
       button.disabled = false;
     }
   });
+  $("media-library-refresh").addEventListener("click", async () => {
+    const refresh = $("media-library-refresh");
+    refresh.disabled = true;
+    try { await loadMediaLibrary(); setMessage("Biblioteca actualizada."); }
+    catch (error) { setMessage(error.message || "No se pudo actualizar la biblioteca."); }
+    finally { refresh.disabled = false; }
+  });
+  librarySearch?.addEventListener("input", () => {
+    window.clearTimeout(librarySearch._nexoraTimer);
+    librarySearch._nexoraTimer = window.setTimeout(() => {
+      loadMediaLibrary().catch(error => { libraryHost.textContent = error.message; });
+    }, 250);
+  });
+  libraryKind?.addEventListener("change", () => {
+    loadMediaLibrary().catch(error => { libraryHost.textContent = error.message; });
+  });
   $("media-history-refresh").addEventListener("click", async () => {
     const refresh = $("media-history-refresh");
     refresh.disabled = true;
@@ -1716,6 +1832,7 @@ window.addEventListener("pywebviewready", () => {
     catch (error) { setMessage(error.message || "No se pudo actualizar el historial."); }
     finally { refresh.disabled = false; }
   });
+  loadMediaLibrary().catch(() => { if (libraryHost) libraryHost.textContent = "Conecta NEXORA Core para consultar la biblioteca local."; });
   loadMediaHistory().catch(() => {
     if (historyHost) historyHost.textContent = "Conecta NEXORA Core para consultar el historial local.";
   });
