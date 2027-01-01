@@ -905,7 +905,17 @@ window.addEventListener("pywebviewready", () => {
       const key = target.node_id + "::" + target.input;
       if (targets.has(key)) errors.push(field + " y " + targets.get(key) + " apuntan a la misma entrada (" + target.node_id + "." + target.input + ").");
       else targets.set(key, field);
-      rows.push({field,target,node});
+      const valueInputIds = {
+        aspect_ratio: "media-aspect", width: "media-width", height: "media-height",
+        steps: "media-steps", cfg: "media-cfg", sampler: "media-sampler",
+        seed: "media-seed", frames: "media-frames"
+      };
+      const requested = $(valueInputIds[field])?.value;
+      if (requested === undefined || requested === "" || (expected === "number" && !Number.isFinite(Number(requested)))) {
+        errors.push(field + ": el valor solicitado no es válido.");
+        continue;
+      }
+      rows.push({field,target,node,currentValue:value,requestedValue:expected === "number" ? Number(requested) : requested});
     }
     return {errors,rows};
   }
@@ -946,7 +956,9 @@ window.addEventListener("pywebviewready", () => {
       for (const row of result.rows) {
         const item = document.createElement("p");
         item.className = "mapping-preview-row";
-        item.textContent = row.field + " → " + row.target.node_id + " · " + (row.node.class_type || "Nodo") + " / " + row.target.input;
+        item.textContent = row.field + " → nodo " + row.target.node_id + " · " +
+          (row.node.class_type || "Nodo") + " / " + row.target.input + " · actual: " +
+          JSON.stringify(row.currentValue) + " → nuevo: " + JSON.stringify(row.requestedValue);
         host.append(item);
       }
     }
@@ -1065,6 +1077,10 @@ window.addEventListener("pywebviewready", () => {
     if (activeWorkflow) renderMappingEditor(activeWorkflow, settings.node_mapping ?? {});
   }
   $("media-node-mapping").addEventListener("input", renderMappingPreview);
+  ["media-aspect","media-width","media-height","media-steps","media-cfg","media-sampler","media-seed","media-frames"].forEach(id => {
+    $(id).addEventListener("input", () => renderMappingPreview());
+    $(id).addEventListener("change", () => renderMappingPreview());
+  });
   $("media-node-mapping").addEventListener("change", () => {
     if (activeWorkflow) renderMappingEditor(activeWorkflow, currentNodeMapping());
   });
