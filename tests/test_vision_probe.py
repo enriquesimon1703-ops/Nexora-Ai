@@ -21,13 +21,16 @@ class VisionProbeTests(unittest.TestCase):
     def test_probe_runs_only_help_and_does_not_enable_generation(self, run):
         with tempfile.TemporaryDirectory() as directory:
             exe = self._setup_exe(Path(directory))
-            run.return_value = SimpleNamespace(
-                returncode=0,
-                stdout="Usage: sd-cli -M dgl --script file.dgl",
-            )
+            def fake_run(args, **kwargs):
+                kwargs["stdout"].write(
+                    b"Usage: sd-cli -M dgl --script file.dgl -m model -p prompt -W width -H height --seed"
+                )
+                return SimpleNamespace(returncode=0)
+
+            run.side_effect = fake_run
             result = probe_runtime(Path(directory))
         self.assertTrue(result["ok"])
-        self.assertTrue(result["dgl_mode_detected"])
+        self.assertTrue(result["dgl_mode_detected"])\n        self.assertTrue(result["documented_flags"]["width"])\n        self.assertTrue(result["documented_flags"]["height"])\n        self.assertTrue(result["documented_flags"]["seed"])
         self.assertFalse(result["vulkan_confirmed"])
         self.assertFalse(result["generation_enabled"])
         args, kwargs = run.call_args
