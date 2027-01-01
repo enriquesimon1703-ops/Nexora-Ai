@@ -15,6 +15,7 @@ from typing import Any
 from PIL import Image, UnidentifiedImageError
 
 from .storage import default_data_dir
+from .vision_probe import VisionProbeError, probe_runtime
 
 MAX_PROMPT_CHARS = 2000
 MAX_NEGATIVE_PROMPT_CHARS = 1000
@@ -149,7 +150,6 @@ def generate_image(
     seed: int = 42,
     data_dir: Path | None = None,
     cancel_event: Any = None,
-    capabilities: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run one bounded local generation and return validated image bytes + metadata."""
     root = (data_dir or default_data_dir()).resolve()
@@ -198,6 +198,11 @@ def generate_image(
     except (OSError, ValueError):
         raise VisionGenerationError("La carpeta de salida debe permanecer dentro de Vision.") from None
     output = output_dir / f"{uuid.uuid4()}.png"
+    try:
+        # Capabilities are probed locally at generation time; never trust client-supplied flags.
+        capabilities = probe_runtime(root)
+    except VisionProbeError as exc:
+        raise VisionGenerationError(f"No se pudo verificar el motor local: {exc}") from exc
     command = build_generation_command(
         executable, model_path, output, prompt,
         negative_prompt=negative_prompt, width=width, height=height,
