@@ -77,7 +77,7 @@ def build_generation_command(
     command = [
         str(executable), "-m", str(model), "-p", prompt.strip(),
         "-W", str(width), "-H", str(height), "--steps", str(steps),
-        "-s", str(seed), "-o", str(output),
+        "--seed", str(seed), "-o", str(output),
     ]
     if negative_prompt.strip():
         command.extend(["-n", negative_prompt.strip()])
