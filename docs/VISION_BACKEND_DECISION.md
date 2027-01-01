@@ -53,6 +53,12 @@ A later in-process C API integration may reduce process overhead, but should fol
 
 Model weights stay separate from the application installer. The in-app catalog must display the exact publisher, model identifier, license, download size, expected disk space, supported task, and verified checksum when available. Downloads require an explicit user action, are written to a temporary file, verified, and atomically moved into the local model library. Never auto-run scripts from model repositories.
 
+## Implemented inventory slice
+
+NEXORA Core now exposes authenticated `GET /api/v1/vision/backend`. It checks only the managed `vision/runtime` and `vision/models` folders under NEXORA's application-data directory. It reports whether the expected CLI filename exists and lists recognized non-empty model files with their format and size.
+
+The inventory is read-only: it does not execute the binary, load model weights, download files, or claim that the model is compatible. The Vision panel displays this inventory alongside the existing PyTorch diagnostics. Tests cover missing files, recognized files, ignored file types, authentication, and the permanently false generation flag.
+
 ## Current status
 
 - Backend candidate selected for investigation: stable-diffusion.cpp + Vulkan.
