@@ -1079,8 +1079,8 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 web_sources = search_web(message.strip(), 5)
             except WebSearchError as exc:
                 self._send(502, {"error": {"code": "WEB_SEARCH_FAILED", "message": str(exc)}}, self._cors_headers)
-        conversation_id = payload.get("conversation_id")
                 return
+        conversation_id = payload.get("conversation_id")
         if conversation_id is not None and not isinstance(conversation_id, str):
             self._send(400, {"error": {"code": "INVALID_CONVERSATION", "message": "conversation_id must be text."}}, self._cors_headers)
             return
