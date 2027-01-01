@@ -94,3 +94,13 @@ For Windows setup, install ComfyUI from its official project documentation, revi
 
 The setup response includes `read_only: true` and `installation_performed: false` so the UI can clearly distinguish a preparation plan from an installer. Any future installation feature must use a reviewed allowlist of official sources, verify downloads, show the exact changes, and require explicit confirmation before modifying the PC.
 
+## Windows ComfyUI setup assistant
+
+The Windows desktop build bundles `scripts/setup-media-windows.ps1` and exposes it through the **Abrir asistente de instalación para Windows** button. The user must confirm before NEXORA opens a separate PowerShell window. The script performs a read-only check of Windows version, installed RAM, free space on the system drive, display adapters, and whether localhost port 8188 is accepting connections. It then asks before opening the official ComfyUI Desktop download page.
+
+The assistant does not download files, install ComfyUI, change drivers, install Python packages, alter execution policy, add custom nodes, or download model weights. The actual ComfyUI installation remains a user-reviewed step on the official publisher page. After installation, start ComfyUI and return to NEXORA to check `/api/v1/media/status`.
+
+For an AMD Radeon RX 7900 XT/XTX, the assistant calls out the AMD/ROCm route and the `gfx1100` architecture; it explicitly warns against the NVIDIA/CUDA package. The official ComfyUI installation guide currently documents the RX 7900 XT/XTX target and Windows AMD ROCm requirements. Hardware and driver compatibility can change, so the assistant links to the official download and installation documentation rather than pinning an unverified installer URL or silently installing a particular build. The script reports available disk space but does not enforce a fixed minimum because model sizes vary widely.
+
+The desktop bridge launches only the bundled script by an argument list (no shell command construction). It is Windows-only, checks that the script exists, and does not accept a script path from the web UI. The UI asks for confirmation before launching it. The setup assistant is included in the PyInstaller bundle and therefore in the Inno Setup installer.
+
