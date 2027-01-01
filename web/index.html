@@ -157,8 +157,15 @@
                   <label>Seed (-1 aleatoria)<input id="media-seed" type="number" min="-1" value="-1"></label>
                   <label id="media-frames-label">Frames (vídeo)<input id="media-frames" type="number" min="1" max="240" value="49"></label>
                 </div>
-                <label for="media-node-mapping">Vincular parámetros con nodos (JSON)</label>
-                <textarea id="media-node-mapping" rows="5" spellcheck="false" placeholder='{"width":{"node_id":"5","input":"width"},"steps":{"node_id":"7","input":"steps"}}'></textarea>
+                <div class="node-mapping-editor">
+                  <div class="node-mapping-heading"><strong>Editor visual de parámetros</strong><span id="media-mapping-count">0 vinculados</span></div>
+                  <p class="media-message">Carga un workflow y elige dónde aplicar cada ajuste. NEXORA solo mostrará entradas compatibles; “Sin asignar” deja intacto ese parámetro.</p>
+                  <div id="media-mapping-controls" class="media-mapping-controls"><p class="media-message">Carga un workflow para crear las vinculaciones.</p></div>
+                </div>
+                <details class="media-node-help media-mapping-advanced"><summary>Edición avanzada · JSON</summary>
+                  <label for="media-node-mapping">Mapa de nodos manual</label>
+                  <textarea id="media-node-mapping" rows="5" spellcheck="false" placeholder='{"width":{"node_id":"5","input":"width"},"steps":{"node_id":"7","input":"steps"}}'></textarea>
+                </details>
                 <p class="media-message">Especifica solo nodos y entradas que existan en tu workflow. Ejemplo: {"width":{"node_id":"5","input":"width"}}. Las entradas se validan antes de enviar.</p>
                 <details class="media-node-help"><summary>Ver nodos y entradas del workflow cargado</summary><pre id="media-node-catalog">Carga un workflow para consultar sus nodos.</pre></details>
                 <button id="media-preset-save" class="secondary" type="button">Guardar configuración</button>
