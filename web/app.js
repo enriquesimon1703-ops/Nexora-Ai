@@ -1876,6 +1876,17 @@ window.addEventListener("pywebviewready", () => {
       }).catch(error => setMessage(error.message || "No se pudo leer el workflow."));
     }
   });
+  $("media-test-generate").addEventListener("click", () => {
+    if (!activeWorkflow) {
+      setMessage("Primero busca un checkpoint instalado y crea el workflow inicial de imagen.");
+      return;
+    }
+    if ($( "media-kind" ).value !== "image") $("media-kind").value = "image";
+    const testPrompt = "Cinematic photorealistic concept art of a futuristic coastal city at golden hour, detailed modern architecture, atmospheric ocean reflections, dramatic volumetric sunlight, realistic materials, professional film still, crisp fine details, balanced composition";
+    if (!window.confirm("NEXORA enviará una generación de prueba a tu ComfyUI local. Puede consumir tiempo y memoria GPU. ¿Continuar?")) return;
+    $("media-prompt").value = testPrompt;
+    button.click();
+  });
   button.addEventListener("click", async () => {
     if (!state.token) { showConnection(); setMessage("Conecta primero NEXORA Core."); return; }
     const prompt = $("media-prompt").value.trim();
