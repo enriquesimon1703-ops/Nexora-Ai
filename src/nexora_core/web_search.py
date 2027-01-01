@@ -34,11 +34,11 @@ def _validate_public_url(url: str) -> str:
     parsed = urlparse(url.strip())
     if (parsed.scheme not in {"http", "https"} or not parsed.hostname
             or parsed.username or parsed.password
-            or parsed.port not in (None, 80, 443)):
+            or (port is not None and port not in (80, 443))):
         raise WebSearchError("Solo se permiten direcciones HTTP/HTTPS públicas.")
     host = parsed.hostname.rstrip(".")
     try:
-        addresses = {item[4][0] for item in socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)}
+        addresses = {item[4][0] for item in socket.getaddrinfo(host, port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)}
     except OSError:
         raise WebSearchError("No se pudo resolver el dominio solicitado.") from None
     if not addresses or any(not ipaddress.ip_address(address).is_global for address in addresses):
