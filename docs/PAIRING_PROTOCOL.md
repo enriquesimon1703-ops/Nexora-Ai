@@ -4,6 +4,9 @@
 
 ## 1. Security boundary
 
+The companion [pairing threat model](./PAIRING_THREAT_MODEL.md) records assets, trust boundaries, abuse cases, negative tests, and release gates. It is a draft for review, not a completed independent audit.
+
+
 - NEXORA Core remains bound to loopback and continues to require its local bearer token.
 - The relay is an untrusted message forwarder. It must never receive the local bearer token, model prompts, conversation history, uploaded documents, generated media, plaintext responses, or private keys.
 - The desktop connector is the only component allowed to call the loopback Core API. It must perform authorization locally before forwarding a request.
