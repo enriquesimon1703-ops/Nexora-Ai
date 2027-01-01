@@ -244,14 +244,29 @@ class NexoraHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(raw)
             return
+        if path == "/api/v1/media/jobs":
+            self._send(200, {"jobs": self.server.store.list_media_jobs(50)}, self._cors_headers)
+            return
         media_job_prefix = "/api/v1/media/jobs/"
         if path.startswith(media_job_prefix):
             job_id = path[len(media_job_prefix):].strip("/")
             try:
                 result = multimedia.job_status(job_id)
+                saved = self.server.store.get_media_job(job_id)
+                if saved:
+                    result = {**saved, **result}
+                    self.server.store.save_media_job(
+                        job_id, saved["kind"], saved["prompt"], result.get("status", "unknown"),
+                        result.get("outputs", [])
+                    )
             except multimedia.MediaEngineError as exc:
-                self._send(400, {"error": {"code": "INVALID_MEDIA_JOB", "message": str(exc)}}, self._cors_headers)
-                return
+                saved = self.server.store.get_media_job(job_id)
+                if saved:
+                    result = {**saved, "engine_reachable": False,
+                              "status_note": "Estado guardado; ComfyUI no está disponible para actualizarlo."}
+                else:
+                    self._send(400, {"error": {"code": "INVALID_MEDIA_JOB", "message": str(exc)}}, self._cors_headers)
+                    return
             self._send(200, {"job": result}, self._cors_headers)
             return
         if path == "/api/v1/status":
@@ -301,6 +316,17 @@ class NexoraHandler(BaseHTTPRequestHandler):
         if not self._authorized():
             return
         path = urlparse(self.path).path
+        media_job_prefix = "/api/v1/media/jobs/"
+        if path.startswith(media_job_prefix):
+            job_id = path[len(media_job_prefix):].strip("/")
+            if not job_id or "/" in job_id:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_JOB_ID", "message": "Se requiere un ID de tarea válido."}}, self._cors_headers)
+                return
+            if not self.server.store.delete_media_job(job_id):
+                self._send(404, {"error": {"code": "MEDIA_JOB_NOT_FOUND", "message": "No se encontró el registro de tarea."}}, self._cors_headers)
+                return
+            self._send(200, {"deleted": True, "job_id": job_id}, self._cors_headers)
+            return
         preset_prefix = "/api/v1/media/presets/"
         if path.startswith(preset_prefix):
             preset_id = path[len(preset_prefix):].strip("/")
@@ -530,6 +556,14 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 )
             except multimedia.MediaEngineError as exc:
                 self._send(400, {"error": {"code": "MEDIA_REQUEST_REJECTED", "message": str(exc)}}, self._cors_headers)
+                return
+            try:
+                self.server.store.save_media_job(
+                    result["job_id"], result["kind"], payload.get("prompt", ""),
+                    result.get("status", "queued"), []
+                )
+            except (KeyError, ValueError):
+                self._send(500, {"error": {"code": "MEDIA_JOB_PERSISTENCE_FAILED", "message": "La tarea se envió, pero no se pudo guardar su historial local."}}, self._cors_headers)
                 return
             self._send(202, {"job": result}, self._cors_headers)
             return
