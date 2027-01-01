@@ -17,6 +17,12 @@ References:
 - AMD Windows PyTorch installation: https://rocm.docs.amd.com/projects/radeon-ryzen/en/latest/docs/install/installrad/windows/install-pytorch.html
 - AMD ROCm on Radeon overview: https://rocm.docs.amd.com/projects/radeon-ryzen/en/latest/index.html
 
+## First implemented slice: runtime diagnostics
+
+The Core API now exposes authenticated `GET /api/v1/vision/runtime`. It inspects the Python environment and, when PyTorch is installed, checks whether its device interface is available and reports the backend (ROCm, CUDA, or CPU), device name, and VRAM value exposed by PyTorch. It does not install PyTorch, download model weights, run inference, or start a generation job.
+
+Possible states include `runtime_missing`, `device_check_failed`, `cpu_only`, `gpu_unavailable`, `unsupported_gpu_backend`, and `gpu_runtime_ready`. The last state means only that a ROCm-backed PyTorch device is visible; it is **not** proof that a particular image model can load or render. `generation_available` remains false until a model-specific local inference test passes on the target PC. Diagnostics require the NEXORA local bearer token and remain loopback-only.
+
 ## Architecture
 
 1. **Vision API inside NEXORA Core**
