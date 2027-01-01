@@ -58,7 +58,7 @@ class PairedDeviceRegistryTests(unittest.TestCase):
                 self.register(**changes)
 
     def test_rejects_unknown_or_duplicate_permissions(self):
-        for permissions in (["media:generate"], ["chat:read_write", "chat:read_write"], "chat:read_write"):
+        for permissions in (["media:generate"], ["chat:read_write", "chat:read_write"], "chat:read_write", [["chat:read_write"]]):
             with self.subTest(permissions=permissions), self.assertRaises(ValueError):
                 self.register(permissions=permissions)
 
