@@ -6,7 +6,9 @@ It does not load model weights, download files, or enable image generation.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -67,45 +69,48 @@ def probe_runtime(data_dir: Path) -> dict[str, Any]:
     env = os.environ.copy()
     env.pop("HF_TOKEN", None)
     try:
-        completed = subprocess.run(
-            [str(executable), "-h"],
-            cwd=str(executable.parent),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=MAX_PROBE_SECONDS,
-            check=False,
-            shell=False,
-            env=env,
-        )
+        # Keep captured help off-heap and read only a bounded prefix.
+        with tempfile.TemporaryFile(mode="w+b") as help_file:
+            completed = subprocess.run(
+                [str(executable), "-h"],
+                cwd=str(executable.parent),
+                stdin=subprocess.DEVNULL,
+                stdout=help_file,
+                stderr=subprocess.STDOUT,
+                timeout=MAX_PROBE_SECONDS,
+                check=False,
+                shell=False,
+                env=env,
+            )
+            help_file.seek(0)
+            output = help_file.read(MAX_HELP_CHARS).decode("utf-8", errors="replace")
     except subprocess.TimeoutExpired as exc:
-        raise VisionProbeError("El ejecutable no respondió a --help dentro de 10 segundos.") from exc
+        raise VisionProbeError("El ejecutable no respondió a -h dentro de 10 segundos.") from exc
     except OSError as exc:
         raise VisionProbeError(f"No se pudo iniciar el ejecutable de diagnóstico: {exc}") from exc
 
-    output = (completed.stdout or "")[:MAX_HELP_CHARS]
     if completed.returncode != 0 or not output.strip():
         raise VisionProbeError("El ejecutable no pudo mostrar su ayuda. Revisa sus DLL y dependencias.")
-    lowered = output.casefold()
+    # Parse option tokens rather than substring matches: -h is help, while
+    # this CLI uses uppercase -H for height and -W for width.
+    option_tokens = set(re.findall(r"(?<![\\w-])--?[A-Za-z][A-Za-z0-9-]*(?=[\\s,=]|$)", output))
     documented_flags = {
-        "model": "-m" in lowered,
-        "prompt": "-p" in lowered,
-        "width": "-w" in lowered,
-        "height": "-h" in lowered,
-        "seed": "--seed" in lowered,
-        "steps": "--steps" in lowered,
-        "negative_prompt": "-n" in lowered or "--negative-prompt" in lowered,
-        "output_file": "-o" in lowered or "--output" in lowered,
+        "model": "-m" in option_tokens or "--model" in option_tokens,
+        "prompt": "-p" in option_tokens or "--prompt" in option_tokens,
+        "width": "-W" in option_tokens or "--width" in option_tokens,
+        "height": "-H" in option_tokens or "--height" in option_tokens,
+        "seed": "--seed" in option_tokens,
+        "steps": "--steps" in option_tokens,
+        "negative_prompt": "-n" in option_tokens or "--negative-prompt" in option_tokens,
+        "output_file": "-o" in option_tokens or "--output" in option_tokens,
     }
+    lowered = output.casefold()
     return {
         "ok": True,
         "executable": executable.relative_to(data_root / "vision" / "runtime").as_posix(),
         "exit_code": completed.returncode,
         "help_detected": True,
-        "dgl_mode_detected": "-m dgl" in lowered or "--script" in lowered,
+        "dgl_mode_detected": "-M" in option_tokens and "--script" in option_tokens,
         "documented_flags": documented_flags,
         "vulkan_confirmed": False,
         "generation_enabled": False,
