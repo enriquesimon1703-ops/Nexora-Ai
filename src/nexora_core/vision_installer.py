@@ -45,7 +45,9 @@ def _safe_member_name(name: str) -> PurePosixPath:
     member = PurePosixPath(name)
     if member.is_absolute() or any(part in ("", ".", "..") for part in member.parts):
         raise VisionInstallError("El paquete contiene una ruta fuera del destino permitido.")
-    if member.parts and (":" in member.parts[0] or member.parts[0].startswith("~")):
+    if any(":" in part or part.endswith((" ", ".")) for part in member.parts):
+        raise VisionInstallError("El paquete contiene un nombre de archivo no permitido en Windows.")
+    if member.parts and member.parts[0].startswith("~"):
         raise VisionInstallError("El paquete contiene una ruta de sistema no permitida.")
     return member
 
