@@ -40,6 +40,19 @@ def _runtime_tuning_from_env() -> tuple[int, int]:
     return threads, batch_size
 
 
+def _env_bool(name: str, default: bool) -> bool:
+    """Parse an explicit environment boolean without silently accepting typos."""
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    normalized = raw.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be true/false (or 1/0).")
+
+
 def _automatic_gpu_layers(model_path: str, available_vram_bytes: int | None,
                           backend_supported: bool) -> tuple[int, str]:
     """Use full offload only when a conservative whole-model VRAM fit is plausible."""
@@ -92,6 +105,8 @@ class LlamaCppProvider:
             selected_gpu_layers, self.gpu_layer_strategy = _automatic_gpu_layers(
                 str(path), available, self.gpu_offload_supported
             )
+        if isinstance(context_size, bool) or not isinstance(context_size, int) or not 512 <= context_size <= 131072:
+            raise ValueError("context_size must be an integer from 512 to 131072.")
         self.context_size = context_size
         env_threads, env_batch_size = _runtime_tuning_from_env()
         selected_threads = env_threads if threads is None else threads
@@ -102,17 +117,28 @@ class LlamaCppProvider:
             raise ValueError("batch_size must be an integer from 32 to 2048.")
         self.cpu_threads = selected_threads
         self.batch_size = selected_batch_size
+        # Keep the physical micro-batch smaller than the logical batch by default
+        # to avoid an unnecessary RAM/VRAM spike on modest machines.
+        use_mmap = _env_bool("NEXORA_MODEL_USE_MMAP", True)
+        use_mlock = _env_bool("NEXORA_MODEL_USE_MLOCK", False)
+        if use_mlock and not use_mmap:
+            raise ValueError("NEXORA_MODEL_USE_MLOCK requires NEXORA_MODEL_USE_MMAP=true.")
         model_options = {
             "model_path": str(path),
             "n_ctx": context_size,
             "n_batch": selected_batch_size,
+            "n_ubatch": min(selected_batch_size, 128),
             "n_gpu_layers": selected_gpu_layers,
+            "use_mmap": use_mmap,
+            "use_mlock": use_mlock,
             "verbose": False,
         }
         if selected_threads:
             model_options["n_threads"] = selected_threads
-        self._model = Llama(**model_options)
+            model_options["n_threads_batch"] = selected_threads
         self._generation_lock = threading.Lock()
+        self._closed = False
+        self._model = Llama(**model_options)
         self.gpu_layers = selected_gpu_layers
         self.temperature = 0.7
         self.max_tokens = 1024
@@ -124,6 +150,8 @@ class LlamaCppProvider:
     def generate_chat(self, messages: list[dict[str, str]]) -> str:
         """Serialize access to the shared llama.cpp context and record per-request metrics."""
         with self._generation_lock:
+            if self._closed or self._model is None:
+                raise RuntimeError("The local model has been closed.")
             started = time.perf_counter()
             self.last_generation_stats = {}
             result = self._model.create_chat_completion(
@@ -164,6 +192,17 @@ class LlamaCppProvider:
             if not isinstance(content, str) or not content.strip():
                 raise RuntimeError("The local model returned an empty response.")
             return content.strip()
+
+    def close(self) -> None:
+        """Release llama.cpp native resources safely after any active generation."""
+        with self._generation_lock:
+            if self._closed:
+                return
+            self._closed = True
+            model, self._model = self._model, None
+            close = getattr(model, "close", None)
+            if callable(close):
+                close()
 
 
 def load_model_from_env() -> tuple[ModelProvider | None, str | None]:
