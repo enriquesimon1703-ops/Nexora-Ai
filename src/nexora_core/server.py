@@ -505,6 +505,38 @@ class NexoraHandler(BaseHTTPRequestHandler):
                 return
             self._send(200, {"deleted": True, "id": profile_id}, self._cors_headers)
             return
+        collection_prefix = "/api/v1/media/collections/"
+        if path.startswith(collection_prefix):
+            collection_id = path[len(collection_prefix):].strip("/")
+            if not collection_id or "/" in collection_id:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_COLLECTION_ID", "message": "ID de colección no válido."}}, self._cors_headers)
+                return
+            if not self.server.store.delete_media_collection(collection_id):
+                self._send(404, {"error": {"code": "MEDIA_COLLECTION_NOT_FOUND", "message": "No se encontró la colección."}}, self._cors_headers)
+                return
+            self._send(200, {"deleted": True, "id": collection_id}, self._cors_headers)
+            return
+        asset_prefix = "/api/v1/media/library/"
+        if path.startswith(asset_prefix):
+            asset_id = path[len(asset_prefix):].strip("/")
+            if not asset_id or "/" in asset_id:
+                self._send(400, {"error": {"code": "INVALID_MEDIA_ASSET_ID", "message": "ID de archivo no válido."}}, self._cors_headers)
+                return
+            asset = self.server.store.get_media_asset(asset_id)
+            if asset is None:
+                self._send(404, {"error": {"code": "MEDIA_ASSET_NOT_FOUND", "message": "No se encontró el archivo."}}, self._cors_headers)
+                return
+            try:
+                file_path = _media_asset_path(self.server.store, asset)
+                if not self.server.store.delete_media_asset(asset_id):
+                    self._send(404, {"error": {"code": "MEDIA_ASSET_NOT_FOUND", "message": "No se encontró el archivo."}}, self._cors_headers)
+                    return
+                file_path.unlink(missing_ok=True)
+            except OSError:
+                self._send(500, {"error": {"code": "MEDIA_ASSET_DELETE_FAILED", "message": "No se pudo eliminar el archivo de la biblioteca."}}, self._cors_headers)
+                return
+            self._send(200, {"deleted": True, "id": asset_id}, self._cors_headers)
+            return
         conversation_prefix = "/api/v1/conversations/"
         if path.startswith(conversation_prefix):
             conversation_id = path[len(conversation_prefix):].strip("/")
