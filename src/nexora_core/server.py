@@ -9,11 +9,11 @@ import os
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
-from urllib.parse import quote, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 from .documents import DocumentError, MAX_DOCUMENT_BYTES, extract_document_text
 from .agent import run_agent
-from . import multimedia
+from . import multimedia, workflow_catalog
 from .model import configure_provider, load_model_from_env
 from .storage import ConversationStore
 
@@ -200,6 +200,15 @@ class NexoraHandler(BaseHTTPRequestHandler):
                              "model": self._model_state()}, self._cors_headers)
             return
         if not self._authorized():
+            return
+        if path == "/api/v1/media/workflow-catalog":
+            kind = parse_qs(urlparse(self.path).query).get("kind", [None])[0]
+            try:
+                items = workflow_catalog.list_workflow_blueprints(kind)
+            except ValueError as exc:
+                self._send(400, {"error": {"code": "INVALID_WORKFLOW_CATALOG_KIND", "message": str(exc)}}, self._cors_headers)
+                return
+            self._send(200, {"blueprints": items, "executable_workflows_included": False}, self._cors_headers)
             return
         if path == "/api/v1/media/status":
             self._send(200, {"media": multimedia.engine_status()}, self._cors_headers)
