@@ -62,3 +62,8 @@ The mapping is user-selected, not guessed from node names. The UI lists the node
 ## Visual workflow parameter editor
 
 The media panel now builds a visual selector for each supported preset field (aspect ratio, width, height, steps, CFG, sampler, seed, and video frames). It lists only primitive workflow inputs whose current JSON value has a compatible type: numeric inputs for numeric settings and string inputs for sampler/aspect ratio. Each selector includes an explicit "unassigned" option. Choosing a destination synchronizes the existing advanced JSON mapping field, and loading a preset restores its saved selections. The editor does not infer node meaning from class names and does not change the workflow by itself; only selected mappings are sent to the backend, which repeats existence, type, and duplicate-target validation before queueing. Inputs represented as links/arrays or objects are intentionally omitted from the visual candidate list and can be inspected in the node catalog or handled by an expert workflow edit.
+
+
+### Mapping preflight review
+
+Before a generation is submitted, the UI reviews every explicit mapping against the currently loaded workflow. It rejects unknown preset keys, malformed destinations, missing nodes or inputs, incompatible current input types, and duplicate destinations. A live preview reports valid destinations or actionable conflicts. The submit handler blocks queueing when the review finds errors; backend validation remains authoritative and is still performed independently.
