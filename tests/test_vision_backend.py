@@ -32,6 +32,27 @@ class VisionBackendInventoryTests(unittest.TestCase):
         self.assertEqual(result["models"][0]["format"], "safetensors")
         self.assertFalse(result["generation_available"])
 
+    def test_inventory_ignores_symlinked_models_and_runtime(self):
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as outside:
+            root = Path(directory) / "vision"
+            runtime = root / "runtime"
+            models = root / "models"
+            runtime.mkdir(parents=True)
+            models.mkdir(parents=True)
+            external_binary = Path(outside) / "sd-cli.exe"
+            external_model = Path(outside) / "outside.safetensors"
+            external_binary.write_bytes(b"not executed")
+            external_model.write_bytes(b"model placeholder")
+            try:
+                (runtime / "sd-cli.exe").symlink_to(external_binary)
+                (models / "outside.safetensors").symlink_to(external_model)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks are not available on this platform.")
+            result = inspect_backend(Path(directory))
+        self.assertFalse(result["backend_installed"])
+        self.assertEqual(result["model_count"], 0)
+        self.assertFalse(result["generation_available"])
+
     def test_inventory_ignores_unrecognized_and_empty_files(self):
         with tempfile.TemporaryDirectory() as directory:
             models = Path(directory) / "vision" / "models"
