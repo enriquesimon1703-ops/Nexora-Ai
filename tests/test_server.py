@@ -108,6 +108,35 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIsNone(self.server.store.get_media_asset(asset["id"]))
 
+    def test_media_library_collections_and_metadata_api(self):
+        asset_id = "4f64e92d-a9c0-4f1f-9c0d-0a2e6b20f2f8"
+        self.server.store.save_media_asset(asset_id, "job_123", "image", "Mountain lake",
+                                            asset_id + ".png", "image/png", 100)
+        status, body = self.request(
+            "POST", "/api/v1/media/collections",
+            body=json.dumps({"name": "Paisajes"}), headers=self.auth_headers()
+        )
+        self.assertEqual(status, 201)
+        collection = json.loads(body)["collection"]
+        status, body = self.request(
+            "POST", f"/api/v1/media/library/{asset_id}/metadata",
+            body=json.dumps({"is_favorite": True, "tags": ["Naturaleza"],
+                             "collection_ids": [collection["id"]]}),
+            headers=self.auth_headers()
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(body)["asset"]["is_favorite"])
+        status, body = self.request(
+            "GET", "/api/v1/media/library?favorite=true&tag=naturaleza&collection_id=" + collection["id"],
+            headers=self.auth_headers()
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["assets"][0]["id"], asset_id)
+        status, _ = self.request("DELETE", "/api/v1/media/collections/" + collection["id"],
+                                 headers=self.auth_headers())
+        self.assertEqual(status, 200)
+        self.assertEqual(self.server.store.get_media_asset(asset_id)["collections"], [])
+
     def test_media_library_rejects_invalid_import_index(self):
         status, body = self.request(
             "POST", "/api/v1/media/jobs/comfy_job_123/import",
