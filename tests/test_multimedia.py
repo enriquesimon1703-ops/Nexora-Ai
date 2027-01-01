@@ -96,7 +96,7 @@ class MultimediaBridgeTests(unittest.TestCase):
     def test_dependency_check_normalizes_windows_model_paths(self):
         workflow = {
             "1": {"class_type": "CheckpointLoaderSimple", "inputs": {
-                "ckpt_name": r"folder\\base.safetensors"
+                "ckpt_name": r"folder\base.safetensors"
             }},
             "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{PROMPT}}"}}
         }
